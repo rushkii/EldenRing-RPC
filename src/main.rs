@@ -4,6 +4,8 @@ mod active_slot;
 mod cli;
 mod config;
 #[allow(dead_code)]
+mod output;
+#[allow(dead_code)]
 mod save;
 mod snapshot;
 #[allow(dead_code)]
