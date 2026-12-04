@@ -1,7 +1,13 @@
+#[allow(dead_code)]
+mod active_slot;
+#[allow(dead_code)]
+mod cli;
 mod config;
 #[allow(dead_code)]
 mod save;
 mod snapshot;
+#[allow(dead_code)]
+mod temp_copy;
 mod watcher;
 
 use std::{env, error::Error, path::PathBuf};

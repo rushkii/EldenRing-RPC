@@ -15,3 +15,5 @@ pub fn default_save_path() -> Result<PathBuf, Box<dyn Error>> {
         .replace("{chooseProfileId}", PROFILE_ID);
     Ok(save_path.split('/').collect())
 }
+
+pub const TEMP_COPY_DIR_NAME: &str = "eldenring-rpc";
