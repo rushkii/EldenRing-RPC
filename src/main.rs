@@ -1,4 +1,6 @@
 mod config;
+#[allow(dead_code)]
+mod save;
 mod snapshot;
 mod watcher;
 
