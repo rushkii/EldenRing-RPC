@@ -8,19 +8,19 @@ Last updated: 2026-12-05
 - [x] Save path as constants (`SAVE_PATH_TEMPLATE` + `PROFILE_ID`), optional path argument.
 - [x] Basic format verified against the real save: unencrypted BND4, slot offsets, MD5, ProfileSummary, gaitem table, PlayerGameData (attributes, level, runes, name).
 
-## In progress: save parser
+## Save parser
 
-Design: [superpowers/specs/2026-12-05-save-parser-design.md](superpowers/specs/2026-12-05-save-parser-design.md). Status: **awaiting approval**.
+Design: [superpowers/specs/2026-12-05-save-parser-design.md](superpowers/specs/2026-12-05-save-parser-design.md). Status: **Phase 1 done** (branch `feat/save-parser-phase-1`), Phases 2 and 3 not started.
 
 ### Phase 1: header, summary, stats
-- [ ] Copy to `%TEMP%\eldenring-rpc\`
-- [ ] `save/` module + bounded reader
-- [ ] BND4 + MD5 verification
-- [ ] ProfileSummary
-- [ ] Slot header + gaitem walk + PlayerGameData
-- [ ] Invariant checks
-- [ ] Active slot detection
-- [ ] Output modes: `--output text` (template via `--format`) and `--output json` (NDJSON)
+- [x] Copy to `%TEMP%\eldenring-rpc\`
+- [x] `save/` module + bounded reader
+- [x] BND4 + MD5 verification
+- [x] ProfileSummary
+- [x] Slot header + gaitem walk + PlayerGameData
+- [x] Invariant checks
+- [x] Active slot detection
+- [x] Output modes: `--output text` (template via `--format`) and `--output json` (NDJSON)
 
 ### Phase 2: equipment and inventory
 - [ ] Gaitem table contents

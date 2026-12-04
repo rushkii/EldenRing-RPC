@@ -24,6 +24,25 @@ Without arguments, the program uses the save from `SAVE_PATH_TEMPLATE` + `PROFIL
 cargo run -- "D:\path\to\ER0000.sl2"
 ```
 
+Output goes to stdout, one line per save change; logs go to stderr. Text mode (default):
+
+```powershell
+cargo run
+cargo run -- --format "{name} Lv {level} @ {map}"
+```
+
+```
+[slot 1] Kiizuha | Lv 126 | Runes 76851 | m60_49_53_00 | 63h 48m
+```
+
+JSON mode (NDJSON, one object per change):
+
+```powershell
+cargo run -- --output json "D:\path\to\ER0000.sl2"
+```
+
+Flags, placeholders, and the JSON shape: [workflow.md](workflow.md#9-output-exists). Bad arguments exit with code 2.
+
 ## Core principle
 
 **The original save is only ever read.** See [rules.md](rules.md#1-save-file-safety-mandatory-no-exceptions).
