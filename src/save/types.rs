@@ -1,8 +1,16 @@
 use std::fmt;
 
+use serde::{Serialize, Serializer};
+
 /// Stored as `[DD, CC, BB, AA]`, displayed as `mAA_BB_CC_DD`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MapId(pub [u8; 4]);
+
+impl Serialize for MapId {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
 
 impl fmt::Display for MapId {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -14,14 +22,14 @@ impl fmt::Display for MapId {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Gauge {
     pub current: u32,
     pub max: u32,
     pub base_max: u32,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Attributes {
     pub vigor: u32,
     pub mind: u32,
@@ -50,7 +58,7 @@ impl Attributes {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct StatusBuildup {
     pub poison: u32,
     pub rot: u32,

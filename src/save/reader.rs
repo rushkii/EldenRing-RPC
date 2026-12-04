@@ -47,20 +47,12 @@ impl<'a> SaveReader<'a> {
         Ok(self.bytes(1)?[0])
     }
 
-    pub fn u16(&mut self) -> Result<u16, ParseError> {
-        self.array().map(u16::from_le_bytes)
-    }
-
     pub fn u32(&mut self) -> Result<u32, ParseError> {
         self.array().map(u32::from_le_bytes)
     }
 
     pub fn u64(&mut self) -> Result<u64, ParseError> {
         self.array().map(u64::from_le_bytes)
-    }
-
-    pub fn f32(&mut self) -> Result<f32, ParseError> {
-        self.array().map(f32::from_le_bytes)
     }
 
     pub fn utf16_name(&mut self, char_count: usize) -> Result<String, ParseError> {

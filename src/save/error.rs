@@ -1,5 +1,8 @@
 use std::fmt;
 
+use serde::ser::SerializeStruct;
+use serde::{Serialize, Serializer};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParseError {
     pub block: &'static str,
@@ -39,3 +42,13 @@ impl fmt::Display for ParseErrorKind {
 }
 
 impl std::error::Error for ParseError {}
+
+impl Serialize for ParseError {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut fields = serializer.serialize_struct("ParseError", 3)?;
+        fields.serialize_field("block", self.block)?;
+        fields.serialize_field("offset", &self.offset)?;
+        fields.serialize_field("message", &self.kind.to_string())?;
+        fields.end()
+    }
+}

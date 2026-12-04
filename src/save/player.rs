@@ -1,6 +1,7 @@
 use super::error::ParseError;
 use super::reader::SaveReader;
 use super::types::{Attributes, Gauge, StatusBuildup};
+use serde::Serialize;
 
 pub const PLAYER_GAME_DATA_SIZE: usize = 0x1B0;
 
@@ -32,7 +33,7 @@ const GREAT_RUNE_ACTIVE_OFFSET: usize = 0xF7;
 const MAX_CRIMSON_FLASKS_OFFSET: usize = 0xF9;
 const MAX_CERULEAN_FLASKS_OFFSET: usize = 0xFA;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PlayerStats {
     pub name: String,
     pub level: u32,
@@ -89,7 +90,9 @@ pub fn parse_player_stats(reader: &mut SaveReader) -> Result<PlayerStats, ParseE
 
     fields.seek(LEVEL_OFFSET);
     let level = fields.u32()?;
+    fields.seek(RUNES_OFFSET);
     let runes = fields.u32()?;
+    fields.seek(RUNES_MEMORY_OFFSET);
     let runes_memory = fields.u32()?;
 
     fields.seek(BUILDUP_OFFSET);

@@ -14,10 +14,12 @@ use bnd4::{
     USER_DATA_10_CHECKSUM_OFFSET, USER_DATA_10_SIZE,
 };
 use error::{ParseError, ParseErrorKind};
+use serde::Serialize;
 use slot::{parse_slot, CharacterSlot, VERIFIED_SLOT_VERSIONS};
 use summary::{parse_profile_summary, ProfileEntry, ProfileSummary};
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "state", rename_all = "lowercase")]
 pub enum SlotState {
     Empty,
     Corrupt,
@@ -25,7 +27,7 @@ pub enum SlotState {
     Failed(ParseError),
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SaveFile {
     pub summary: ProfileSummary,
     /// Always `SLOT_COUNT` entries, indexed by slot.

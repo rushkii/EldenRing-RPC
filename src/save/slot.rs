@@ -2,6 +2,7 @@ use super::error::{ParseError, ParseErrorKind};
 use super::player::{parse_player_stats, PlayerStats};
 use super::reader::SaveReader;
 use super::types::MapId;
+use serde::Serialize;
 
 pub const GAITEM_COUNT_LEGACY: usize = 5118;
 pub const GAITEM_COUNT: usize = 5120;
@@ -20,7 +21,7 @@ const GAITEM_ARMOR_NIBBLE: u32 = 0x9;
 /// Total of the eight attributes minus this equals the character level.
 const LEVEL_ATTRIBUTE_BASE: u32 = 79;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct CharacterSlot {
     pub slot_index: usize,
     pub version: u32,

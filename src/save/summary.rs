@@ -2,6 +2,7 @@ use super::bnd4::{self, SLOT_COUNT};
 use super::error::ParseError;
 use super::reader::SaveReader;
 use super::types::MapId;
+use serde::Serialize;
 
 pub const PROFILE_SUMMARY_OFFSET: usize = 0x1964;
 pub const PROFILE_ENTRIES_OFFSET: usize = 0x0A;
@@ -20,7 +21,7 @@ const STARTING_GIFT_OFFSET: usize = 0x244;
 
 const BLOCK_NAME: &str = "ProfileSummary";
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ProfileEntry {
     pub slot_index: usize,
     pub name: String,
@@ -34,7 +35,7 @@ pub struct ProfileEntry {
     pub starting_gift: u8,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ProfileSummary {
     pub active_slots: [bool; SLOT_COUNT],
     pub entries: Vec<ProfileEntry>,
