@@ -44,7 +44,7 @@ cargo run -- --output json "D:\path\to\ER0000.sl2"
 Pretty-printed, multi-line JSON for humans (use a streaming JSON parser for consumers; prefer `json` for machines):
 
 ```powershell
-cargo run -- --output pretty-json "D:\path	o\ER0000.sl2"
+cargo run -- --output pretty-json "D:\path\to\ER0000.sl2"
 ```
 
 Flags, placeholders, and the JSON shape: [workflow.md](workflow.md#9-output-exists). Bad arguments exit with code 2.
