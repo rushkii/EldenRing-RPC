@@ -50,20 +50,29 @@ pub fn validate_container(save_bytes: &[u8]) -> Result<(), ParseError> {
 }
 
 pub fn slot_data_offset(slot_index: usize) -> usize {
-    FIRST_SLOT_CHECKSUM_OFFSET + CHECKSUM_SIZE + slot_index * SLOT_STRIDE
+    FIRST_SLOT_CHECKSUM_OFFSET
+        .saturating_add(CHECKSUM_SIZE)
+        .saturating_add(slot_index.saturating_mul(SLOT_STRIDE))
 }
 
-/// Only valid after `validate_container` succeeded and `slot_index < SLOT_COUNT`.
+/// Empty when `slot_index >= SLOT_COUNT` or the buffer is too short.
 pub fn slot_data(save_bytes: &[u8], slot_index: usize) -> &[u8] {
+    if slot_index >= SLOT_COUNT {
+        return &[];
+    }
     let start = slot_data_offset(slot_index);
-    &save_bytes[start..start + SLOT_DATA_SIZE]
+    save_bytes.get(start..start + SLOT_DATA_SIZE).unwrap_or(&[])
 }
 
 /// Starts at the entry's MD5, so the slice is `CHECKSUM_SIZE + USER_DATA_10_SIZE` long.
-/// Only valid after `validate_container` succeeded.
+/// Empty when the buffer is too short.
 pub fn user_data_10(save_bytes: &[u8]) -> &[u8] {
-    &save_bytes[USER_DATA_10_CHECKSUM_OFFSET
-        ..USER_DATA_10_CHECKSUM_OFFSET + CHECKSUM_SIZE + USER_DATA_10_SIZE]
+    save_bytes
+        .get(
+            USER_DATA_10_CHECKSUM_OFFSET
+                ..USER_DATA_10_CHECKSUM_OFFSET + CHECKSUM_SIZE + USER_DATA_10_SIZE,
+        )
+        .unwrap_or(&[])
 }
 
 /// The MD5 sits at `checksum_offset` and covers the `data_len` bytes right after it.
@@ -134,6 +143,14 @@ mod tests {
     fn slot_offsets_match_spec() {
         assert_eq!(slot_data_offset(0), 0x310);
         assert_eq!(slot_data_offset(9), 0x310 + 9 * 0x280010);
+    }
+
+    #[test]
+    fn slot_data_and_user_data_10_never_panic_on_bad_input() {
+        assert!(slot_data(&[0; 100], 0).is_empty());
+        assert!(slot_data(&vec![0; SAVE_FILE_SIZE], SLOT_COUNT).is_empty());
+        assert!(slot_data(&[0; 100], usize::MAX).is_empty());
+        assert!(user_data_10(&[0; 100]).is_empty());
     }
 
     #[test]
