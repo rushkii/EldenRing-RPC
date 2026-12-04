@@ -4,7 +4,7 @@ use crate::{
     active_slot::ActiveSlotTracker,
     cli::OutputMode,
     output::{
-        json::{error_json, save_changed_json},
+        json::{error_json, save_changed_json, JsonStyle},
         text::text_line,
     },
     save::{SaveFile, SlotState},
@@ -48,8 +48,8 @@ impl SaveChangeHandler {
             Ok(save) => save,
             Err(error) => {
                 eprintln!("error: could not parse save: {error}");
-                if self.output_mode == OutputMode::Json {
-                    emit_line(stdout, &error_json(&error.to_string()));
+                if let Some(style) = json_style(self.output_mode) {
+                    emit_line(stdout, &error_json(&error.to_string(), style));
                 }
                 return;
             }
@@ -60,9 +60,20 @@ impl SaveChangeHandler {
                 report_unreadable_slots(&save);
                 text_line(&save, active_slot, &self.text_template)
             }
-            OutputMode::Json => save_changed_json(&save, active_slot),
+            OutputMode::Json | OutputMode::PrettyJson => {
+                let style = json_style(self.output_mode).expect("JSON modes have a style");
+                save_changed_json(&save, active_slot, style)
+            }
         };
         emit_line(stdout, &line);
+    }
+}
+
+fn json_style(output_mode: OutputMode) -> Option<JsonStyle> {
+    match output_mode {
+        OutputMode::Text => None,
+        OutputMode::Json => Some(JsonStyle::Compact),
+        OutputMode::PrettyJson => Some(JsonStyle::Pretty),
     }
 }
 
@@ -120,6 +131,17 @@ mod tests {
         assert_eq!(output.matches('\n').count(), 1);
         assert!(output.ends_with('\n'));
         let value: Value = serde_json::from_str(output.trim_end()).unwrap();
+        assert_eq!(value["event"], "save_changed");
+        assert_eq!(value["active_slot"], 1);
+    }
+
+    #[test]
+    fn pretty_json_mode_writes_one_multiline_object() {
+        let Some(output) = run_handler(OutputMode::PrettyJson, "pretty-json") else {
+            return;
+        };
+        assert!(output.ends_with("}\n"));
+        let value: Value = serde_json::from_str(&output).unwrap();
         assert_eq!(value["event"], "save_changed");
         assert_eq!(value["active_slot"], 1);
     }

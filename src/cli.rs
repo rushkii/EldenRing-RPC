@@ -4,6 +4,7 @@ use std::path::PathBuf;
 pub enum OutputMode {
     Text,
     Json,
+    PrettyJson,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,12 +28,15 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<CliOptions, Stri
             "--output" => {
                 let value = args
                     .next()
-                    .ok_or("--output requires a value (text or json)")?;
+                    .ok_or("--output requires a value (text, json or pretty-json)")?;
                 options.output_mode = match value.as_str() {
                     "text" => OutputMode::Text,
                     "json" => OutputMode::Json,
+                    "pretty-json" => OutputMode::PrettyJson,
                     other => {
-                        return Err(format!("unknown output mode '{other}' (use text or json)"))
+                        return Err(format!(
+                            "unknown output mode '{other}' (use text, json or pretty-json)"
+                        ))
                     }
                 };
             }
@@ -73,6 +77,12 @@ mod tests {
     }
 
     #[test]
+    fn pretty_json_output() {
+        let options = parse(&["safe-watch", "--output", "pretty-json"]).unwrap();
+        assert_eq!(options.output_mode, OutputMode::PrettyJson);
+    }
+
+    #[test]
     fn format_template() {
         let options = parse(&["safe-watch", "--format", "{name}"]).unwrap();
         assert_eq!(options.text_template.as_deref(), Some("{name}"));
@@ -80,7 +90,8 @@ mod tests {
 
     #[test]
     fn invalid_output_mode_is_error() {
-        assert!(parse(&["safe-watch", "--output", "xml"]).is_err());
+        let message = parse(&["safe-watch", "--output", "xml"]).unwrap_err();
+        assert!(message.contains("pretty-json"));
     }
 
     #[test]

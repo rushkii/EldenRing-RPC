@@ -30,7 +30,7 @@ These rules apply to every code change, including changes made by AI.
 - Current dependencies and why:
   - `notify`: folder watching.
   - `md-5`: slot and profile checksum verification.
-  - `serde` + `serde_json`: JSON output (`--output json`).
+  - `serde` + `serde_json`: JSON output (`--output json`, `--output pretty-json`).
   - Binary parsing uses no crate (no `binrw`/`byteorder`).
 - Every offset/size is a named constant or has a comment referencing [save-format-spec.md](save-format-spec.md). No unexplained magic numbers.
 - Fields that are not understood yet are kept as raw bytes (`Vec<u8>` / `[u8; N]`), never guessed.
@@ -38,7 +38,7 @@ These rules apply to every code change, including changes made by AI.
 
 ## 4. Output streams
 
-- **stdout carries data only**: text lines or JSON lines, one per save change, flushed immediately.
+- **stdout carries data only**: text lines or JSON objects (one line each; multi-line with `pretty-json`), one per save change, flushed immediately.
 - **All logs go to stderr**: "watching...", warnings (corrupt slot, unverified version), errors, retries.
 - **No ANSI escape codes** on either stream. Any coloring comes from the host console.
 

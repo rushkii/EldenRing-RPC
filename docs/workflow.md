@@ -94,19 +94,20 @@ Each slot ends in one of four states: `parsed`, `empty`, `corrupt`, `failed`. An
 
 ### 9. Output (exists)
 
-`SaveChangeHandler` (`app.rs`) emits exactly one line to stdout per change. stdout is a data transport for other applications; logs and warnings always go to stderr, and no ANSI codes are emitted.
+`SaveChangeHandler` (`app.rs`) emits exactly one object (one line in `text` and `json`, several lines in `pretty-json`) to stdout per change. stdout is a data transport for other applications; logs and warnings always go to stderr, and no ANSI codes are emitted.
 
 CLI:
 
 ```
-safe-watch [--output text|json] [--format "<template>"] [<save path>]
+safe-watch [--output text|json|pretty-json] [--format "<template>"] [<save path>]
 ```
 
 | Argument | Meaning |
 |---|---|
 | `--output text` | Default. One formatted line per change. |
 | `--output json` | One JSON object per change (NDJSON). |
-| `--format "<template>"` | Template for text mode (ignored in json mode). |
+| `--output pretty-json` | Same payload as `json`, pretty-printed (2-space indent) over multiple lines, for humans and debugging. |
+| `--format "<template>"` | Template for text mode (ignored in both JSON modes). |
 | `<save path>` | Optional positional path to an `.sl2`; default is the path from `config.rs`. |
 
 Invalid arguments (unknown flag, unknown output mode, missing flag value, extra positional) print `error: ...` to stderr and exit with code **2**.
@@ -152,7 +153,11 @@ One line per change, no embedded newlines. Shape (abbreviated, real values from 
   - `empty`: nothing else.
   - `corrupt`: MD5 mismatch, nothing else.
   - `failed`: `block`, `offset`, `message`.
-- Error event, emitted only in JSON mode when the whole file cannot be parsed (wrong size, bad magic, USER_DATA_10 checksum): `{"schema_version":1,"event":"error","message":"BND4 at offset 0x0: bad magic"}`.
+- Error event, emitted only in JSON modes when the whole file cannot be parsed (wrong size, bad magic, USER_DATA_10 checksum): `{"schema_version":1,"event":"error","message":"BND4 at offset 0x0: bad magic"}`.
+
+#### Pretty JSON mode
+
+`--output pretty-json` emits the same schema (`schema_version` 1) as `json`, formatted with serde_json's 2-space indent over multiple lines. Each object is followed by one newline and flushed. Because objects span lines, stream consumers must use a streaming JSON parser, not line splitting. Use `json` for machine consumers and `pretty-json` for humans and debugging. Errors behave as in `json` mode (error event on stdout, message on stderr).
 
 ## Modules
 
@@ -168,7 +173,7 @@ One line per change, no embedded newlines. Shape (abbreviated, real values from 
 | `src/active_slot.rs` | `ActiveSlotTracker`: changed slot, else most play time |
 | `src/output/mod.rs` | Declares the output formatters |
 | `src/output/text.rs` | Default template, placeholder rendering, `text_line` |
-| `src/output/json.rs` | `save_changed` and `error` NDJSON events, `JSON_SCHEMA_VERSION` |
+| `src/output/json.rs` | `save_changed` and `error` events (`JsonStyle::Compact` NDJSON or `Pretty`), `JSON_SCHEMA_VERSION` |
 | `src/save/mod.rs` | `SaveFile::parse`, `SlotState`, per-slot checksum and summary cross-check |
 | `src/save/bnd4.rs` | Container validation, slot/USER_DATA_10 offsets, MD5 checks |
 | `src/save/summary.rs` | ProfileSummary parser |

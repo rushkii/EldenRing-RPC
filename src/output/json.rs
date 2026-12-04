@@ -19,23 +19,37 @@ struct ErrorEvent<'a> {
     message: &'a str,
 }
 
-pub fn save_changed_json(save: &SaveFile, active_slot: Option<usize>) -> String {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JsonStyle {
+    Compact,
+    Pretty,
+}
+
+fn render<T: Serialize>(event: &T, style: JsonStyle) -> String {
+    match style {
+        JsonStyle::Compact => serde_json::to_string(event),
+        JsonStyle::Pretty => serde_json::to_string_pretty(event),
+    }
+    .expect("event serializes to JSON")
+}
+
+pub fn save_changed_json(save: &SaveFile, active_slot: Option<usize>, style: JsonStyle) -> String {
     let event = SaveChangedEvent {
         schema_version: JSON_SCHEMA_VERSION,
         event: "save_changed",
         active_slot,
         save,
     };
-    serde_json::to_string(&event).expect("save serializes to JSON")
+    render(&event, style)
 }
 
-pub fn error_json(message: &str) -> String {
+pub fn error_json(message: &str, style: JsonStyle) -> String {
     let event = ErrorEvent {
         schema_version: JSON_SCHEMA_VERSION,
         event: "error",
         message,
     };
-    serde_json::to_string(&event).expect("error event serializes to JSON")
+    render(&event, style)
 }
 
 #[cfg(test)]
@@ -53,7 +67,7 @@ mod tests {
     #[test]
     fn json_is_single_line_and_valid() {
         let Some(save) = fixture_save() else { return };
-        let line = save_changed_json(&save, Some(1));
+        let line = save_changed_json(&save, Some(1), JsonStyle::Compact);
         assert!(!line.contains('\n'));
         let value: Value = serde_json::from_str(&line).unwrap();
         assert_eq!(value["schema_version"], 1);
@@ -74,7 +88,7 @@ mod tests {
             panic!("slot 1 is parsed");
         };
         slot.stats.name = "Ki\"zu\\ha 名".to_string();
-        let line = save_changed_json(&save, None);
+        let line = save_changed_json(&save, None, JsonStyle::Compact);
         let value: Value = serde_json::from_str(&line).unwrap();
         assert_eq!(value["active_slot"], Value::Null);
         assert_eq!(value["save"]["slots"][1]["stats"]["name"], "Ki\"zu\\ha 名");
@@ -91,7 +105,8 @@ mod tests {
             offset: 16,
             kind: ParseErrorKind::BadMagic,
         });
-        let value: Value = serde_json::from_str(&save_changed_json(&save, None)).unwrap();
+        let value: Value =
+            serde_json::from_str(&save_changed_json(&save, None, JsonStyle::Compact)).unwrap();
         let failed = &value["save"]["slots"][0];
         assert_eq!(failed["state"], "failed");
         assert_eq!(failed["block"], "slot_header");
@@ -100,8 +115,29 @@ mod tests {
     }
 
     #[test]
+    fn pretty_and_compact_have_same_payload() {
+        let Some(save) = fixture_save() else { return };
+        let compact = save_changed_json(&save, Some(1), JsonStyle::Compact);
+        let pretty = save_changed_json(&save, Some(1), JsonStyle::Pretty);
+        assert!(pretty.starts_with("{\n  \"schema_version\": 1"));
+        assert!(pretty.contains('\n'));
+        assert_eq!(
+            serde_json::from_str::<Value>(&pretty).unwrap(),
+            serde_json::from_str::<Value>(&compact).unwrap()
+        );
+    }
+
+    #[test]
+    fn pretty_error_json_is_multiline() {
+        let pretty = error_json("bad", JsonStyle::Pretty);
+        assert!(pretty.contains('\n'));
+        let value: Value = serde_json::from_str(&pretty).unwrap();
+        assert_eq!(value["event"], "error");
+    }
+
+    #[test]
     fn error_json_shape() {
-        let value: Value = serde_json::from_str(&error_json("bad")).unwrap();
+        let value: Value = serde_json::from_str(&error_json("bad", JsonStyle::Compact)).unwrap();
         assert_eq!(value["event"], "error");
         assert_eq!(value["message"], "bad");
         assert_eq!(value["schema_version"], 1);
