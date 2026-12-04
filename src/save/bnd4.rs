@@ -14,7 +14,7 @@ pub const USER_DATA_10_SIZE: usize = 0x60000;
 const BND4_MAGIC: &[u8; 4] = b"BND4";
 const ENTRY_COUNT_OFFSET: usize = 0x0C;
 const EXPECTED_ENTRY_COUNT: u32 = 12;
-const CHECKSUM_SIZE: usize = 0x10;
+pub const CHECKSUM_SIZE: usize = 0x10;
 const BLOCK: &str = "BND4";
 
 pub fn validate_container(save_bytes: &[u8]) -> Result<(), ParseError> {
