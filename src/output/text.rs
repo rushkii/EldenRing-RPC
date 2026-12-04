@@ -7,6 +7,7 @@ pub const DEFAULT_TEXT_TEMPLATE: &str =
 const NO_ACTIVE_CHARACTER: &str = "no active character";
 const MILLISECONDS_PER_MINUTE: u64 = 60_000;
 const MINUTES_PER_HOUR: u64 = 60;
+const CONTROL_CHARACTER_REPLACEMENT: char = '?';
 
 pub fn text_line(save: &SaveFile, active_slot: Option<usize>, template: &str) -> String {
     match active_slot.and_then(|slot_index| save.slot(slot_index)) {
@@ -15,7 +16,8 @@ pub fn text_line(save: &SaveFile, active_slot: Option<usize>, template: &str) ->
     }
 }
 
-/// Unknown keys and malformed braces are copied through unchanged.
+/// Unknown keys and malformed braces are copied through unchanged. Control
+/// characters in values become `?` so each change stays on one line.
 pub fn render_template(template: &str, slot: &CharacterSlot) -> String {
     let mut rendered = String::with_capacity(template.len());
     let mut remaining = template;
@@ -24,7 +26,8 @@ pub fn render_template(template: &str, slot: &CharacterSlot) -> String {
         rendered.push_str(&remaining[..open_index]);
         let after_open = &remaining[open_index + 1..];
         let value = after_open.find('}').and_then(|close_index| {
-            placeholder_value(slot, &after_open[..close_index]).map(|value| (close_index, value))
+            placeholder_value(slot, &after_open[..close_index])
+                .map(|value| (close_index, without_control_characters(&value)))
         });
         match value {
             Some((close_index, value)) => {
@@ -39,6 +42,19 @@ pub fn render_template(template: &str, slot: &CharacterSlot) -> String {
     }
     rendered.push_str(remaining);
     rendered
+}
+
+fn without_control_characters(value: &str) -> String {
+    value
+        .chars()
+        .map(|character| {
+            if character.is_control() {
+                CONTROL_CHARACTER_REPLACEMENT
+            } else {
+                character
+            }
+        })
+        .collect()
 }
 
 fn format_playtime(play_time_ms: u64) -> String {
@@ -155,5 +171,14 @@ mod tests {
     #[test]
     fn playtime_minutes_are_not_padded() {
         assert_eq!(format_playtime(63 * 3_600_000 + 8 * 60_000), "63h 8m");
+    }
+
+    #[test]
+    fn control_characters_in_values_are_replaced() {
+        assert_eq!(without_control_characters("Ki\nzu\r\t\u{1b}"), "Ki?zu???");
+        let Some(save) = fixture_save() else { return };
+        let mut slot = save.slot(1).expect("slot 1").clone();
+        slot.stats.name = "Ki\nzu".to_string();
+        assert_eq!(render_template("{name} Lv {level}", &slot), "Ki?zu Lv 126");
     }
 }

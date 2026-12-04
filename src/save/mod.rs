@@ -145,6 +145,33 @@ mod tests {
         assert_eq!(save.slot(1).unwrap().stats.level, 126);
     }
 
+    fn rewrite_user_data_10_checksum(save_bytes: &mut [u8]) {
+        let data_start = USER_DATA_10_CHECKSUM_OFFSET + CHECKSUM_SIZE;
+        let digest = Md5::digest(&save_bytes[data_start..data_start + USER_DATA_10_SIZE]);
+        save_bytes[USER_DATA_10_CHECKSUM_OFFSET..data_start].copy_from_slice(&digest);
+    }
+
+    #[test]
+    fn slot_disagreeing_with_summary_fails_only_that_slot() {
+        let Some(mut save_bytes) = load_fixture() else {
+            return;
+        };
+        let slot_1_level_offset = USER_DATA_10_CHECKSUM_OFFSET
+            + summary::PROFILE_SUMMARY_OFFSET
+            + summary::PROFILE_ENTRIES_OFFSET
+            + summary::PROFILE_ENTRY_SIZE
+            + summary::LEVEL_OFFSET;
+        save_bytes[slot_1_level_offset] ^= 0x01;
+        rewrite_user_data_10_checksum(&mut save_bytes);
+
+        let save = SaveFile::parse(&save_bytes).unwrap();
+        assert!(matches!(save.slots[0], SlotState::Parsed(_)));
+        match &save.slots[1] {
+            SlotState::Failed(error) => assert_eq!(error.block, "slot_vs_summary"),
+            other => panic!("expected slot 1 to fail, got {other:?}"),
+        }
+    }
+
     #[test]
     fn no_active_slots() {
         let Some(mut save_bytes) = load_fixture() else {
@@ -152,9 +179,7 @@ mod tests {
         };
         let active_flags_start = USER_DATA_10_CHECKSUM_OFFSET + summary::PROFILE_SUMMARY_OFFSET;
         save_bytes[active_flags_start..active_flags_start + SLOT_COUNT].fill(0);
-        let data_start = USER_DATA_10_CHECKSUM_OFFSET + CHECKSUM_SIZE;
-        let digest = Md5::digest(&save_bytes[data_start..data_start + USER_DATA_10_SIZE]);
-        save_bytes[USER_DATA_10_CHECKSUM_OFFSET..data_start].copy_from_slice(&digest);
+        rewrite_user_data_10_checksum(&mut save_bytes);
 
         let save = SaveFile::parse(&save_bytes).unwrap();
         assert_eq!(save.slots.len(), SLOT_COUNT);

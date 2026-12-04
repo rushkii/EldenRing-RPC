@@ -10,7 +10,7 @@ pub const PROFILE_ENTRY_SIZE: usize = 0x24C;
 
 const NAME_OFFSET: usize = 0x00;
 const NAME_CHAR_COUNT: usize = 16;
-const LEVEL_OFFSET: usize = 0x22;
+pub(crate) const LEVEL_OFFSET: usize = 0x22;
 const SECONDS_PLAYED_OFFSET: usize = 0x26;
 const RUNES_MEMORY_OFFSET: usize = 0x2A;
 const MAP_ID_OFFSET: usize = 0x2E;
