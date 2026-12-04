@@ -14,8 +14,25 @@ pub struct CliOptions {
     pub text_template: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CliCommand {
+    Run(CliOptions),
+    Help,
+}
+
+pub const USAGE: &str = "Usage: safe-watch [--output text|json|pretty-json] [--format \"<template>\"] [<save path>]
+
+Watches an Elden Ring ER0000.sl2 save (read-only) and prints one entry per change.
+
+Arguments:
+  <save path>                        Optional path to an .sl2 file (default: the configured profile save)
+  --output text|json|pretty-json     Output mode (default: text)
+  --format \"<template>\"              Text-mode template, e.g. \"{name} Lv {level}\"
+  -h, --help                         Print this help and exit
+";
+
 /// `args` includes the program name as its first item.
-pub fn parse_args(args: impl Iterator<Item = String>) -> Result<CliOptions, String> {
+pub fn parse_args(args: impl Iterator<Item = String>) -> Result<CliCommand, String> {
     let mut options = CliOptions {
         save_path: None,
         output_mode: OutputMode::Text,
@@ -40,6 +57,7 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<CliOptions, Stri
                     }
                 };
             }
+            "--help" | "-h" => return Ok(CliCommand::Help),
             "--format" => {
                 let template = args.next().ok_or("--format requires a template value")?;
                 options.text_template = Some(template);
@@ -50,15 +68,22 @@ pub fn parse_args(args: impl Iterator<Item = String>) -> Result<CliOptions, Stri
         }
     }
 
-    Ok(options)
+    Ok(CliCommand::Run(options))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn parse(arguments: &[&str]) -> Result<CliOptions, String> {
+    fn parse_command(arguments: &[&str]) -> Result<CliCommand, String> {
         parse_args(arguments.iter().map(|argument| argument.to_string()))
+    }
+
+    fn parse(arguments: &[&str]) -> Result<CliOptions, String> {
+        match parse_command(arguments)? {
+            CliCommand::Run(options) => Ok(options),
+            CliCommand::Help => Err("unexpected help command".to_string()),
+        }
     }
 
     #[test]
@@ -103,5 +128,30 @@ mod tests {
     #[test]
     fn unknown_flag_is_error() {
         assert!(parse(&["safe-watch", "--bogus"]).is_err());
+    }
+
+    #[test]
+    fn help_flags() {
+        assert_eq!(
+            parse_command(&["safe-watch", "--help"]),
+            Ok(CliCommand::Help)
+        );
+        assert_eq!(parse_command(&["safe-watch", "-h"]), Ok(CliCommand::Help));
+        assert_eq!(
+            parse_command(&["safe-watch", "--output", "json", "-h"]),
+            Ok(CliCommand::Help)
+        );
+    }
+
+    #[test]
+    fn usage_lists_every_argument() {
+        for argument in [
+            "<save path>",
+            "--output text|json|pretty-json",
+            "--format",
+            "--help",
+        ] {
+            assert!(USAGE.contains(argument), "usage is missing {argument}");
+        }
     }
 }
