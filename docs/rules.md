@@ -1,0 +1,55 @@
+# Project Rules
+
+These rules apply to every code change, including changes made by AI.
+
+## 1. Save file safety (mandatory, no exceptions)
+
+1. **The original save is never written.** Opening any file under `%APPDATA%\EldenRing\` in write, append, truncate, rename, or delete mode is forbidden. The only allowed access is `File::open` (read-only) and `fs::metadata`.
+2. **Keep handles as short-lived as possible.** The original file is opened, read fully into memory, and closed immediately within one scope. Handles must not be stored in a struct or passed across functions.
+3. **No `fs::copy` from the original file.** The temp copy is made from the `snapshot::read_stable` buffer.
+4. **Parse only from the copy or a buffer.** The parser takes `&[u8]` and knows nothing about paths.
+5. **Allowed write locations** are only `%TEMP%\eldenring-rpc\` and the project's build/test folders.
+6. **No save-editing features** in this project: no checksum rewriting, no "fix", no "restore".
+7. **Manual experiments** on the save (Python scripts, hex dumps) must be read-only: `open(path, 'rb')`, `xxd`, and similar.
+
+## 2. Robustness
+
+1. The parser **must not panic** on any input. All reads go through a bounded reader that returns `Result`.
+2. Parse errors are reported (slot, block name, offset), and the watcher keeps running.
+3. An error in one slot does not fail the other slots.
+4. An unrecognized layout must produce an **error**, not wrong data. Use invariants (`level == sum of attributes − 79`, agreement with ProfileSummary) to detect it.
+5. Slot versions outside those already verified (currently 251, 262) are still attempted, with a warning.
+
+## 3. Code conventions
+
+- Rust edition 2021. Run `cargo fmt` and `cargo clippy` before finishing.
+- **Code splitting:** one module per responsibility. `main.rs` only wires modules together. When a file grows a second responsibility, split it into its own module.
+- **Clear names over comments:** variables, functions, and types must explain themselves (`save_bytes`, `last_content_hash`, `wait_until_quiet`), never single letters or vague names (`buf`, `h`, `tx`, `data`).
+- **Comment only when necessary:** explain *why* something non-obvious is done (e.g. why the folder is watched instead of the file). Never comment *what* the code already says. No section-divider or restating doc comments.
+- Parse without extra crates: use `u32::from_le_bytes` and friends through the `reader` module. Add a dependency only with a clear reason.
+- Every offset/size is a named constant or has a comment referencing [save-format-spec.md](save-format-spec.md). No unexplained magic numbers.
+- Fields that are not understood yet are kept as raw bytes (`Vec<u8>` / `[u8; N]`), never guessed.
+- Code comments, documentation, and file names are in English.
+
+## 4. Format specification
+
+- Every field the parser uses has a status in [save-format-spec.md](save-format-spec.md): ✅ verified or 📄 from reference.
+- When a field is verified against a real save, change its status to ✅ and note the slot version.
+- When a finding differs from the reference, update the specification in the same change.
+
+## 5. Testing
+
+- Unit tests use small hand-built buffers and do not depend on files on disk.
+- Integration tests use a **copy** of the save in `tests/fixtures/` (not committed, listed in `.gitignore`). Tests are skipped when the file is missing.
+- There must be a test proving the source file is unchanged (hash + mtime before and after one snapshot → copy → parse cycle).
+- Reference values from the user's save (2026-12-05): slot 0 "Kiizuha" level 32, attributes 23/14/10/18/13/10/14/9; slot 1 "Kiizuha" level 126, attributes 50/23/25/30/33/9/25/10.
+
+## 6. Privacy
+
+- Save files, Steam IDs, and fixtures are **not committed**. `PROFILE_ID` in the code is temporary until profile selection exists.
+- Save data is not sent to any external service, except through the Discord RPC feature built for that purpose.
+
+## 7. Scope
+
+- PC `.sl2` saves only. `.co2` (Seamless Co-op) and PlayStation (`memory.dat`) are not supported.
+- Mapping IDs to names (items, places, bosses) is a separate project.

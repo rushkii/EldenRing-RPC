@@ -1,0 +1,7 @@
+/docs/superpowers/
+/target/
+/tests/fixtures/
+/.superpowers/
+*.sl2
+*.sl2.bak
+*.co2

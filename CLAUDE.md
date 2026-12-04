@@ -1,0 +1,53 @@
+# CLAUDE.md
+
+Guidance for Claude when working in this repo. Full details live in `docs/`; this file only holds what you must know before touching the code.
+
+## Project
+
+Rust (crate `safe-watch`, edition 2021, dependency: `notify 6`). The program watches Elden Ring's `ER0000.sl2` in real time, parses its contents, and will be used for Discord Rich Presence.
+
+- Code: `src/main.rs` (wiring only), `src/config.rs` (path + timing constants), `src/snapshot.rs` (safe read-only file read), `src/watcher.rs` (folder watch, debounce, change detection). The parser is planned under `src/save/`.
+- Status and phases: `docs/roadmap.md`.
+- Program flow: `docs/workflow.md`.
+- Parser design: `docs/superpowers/specs/2026-12-05-save-parser-design.md`.
+
+## Rules that must never be broken
+
+1. **Never write to the original save** (`%APPDATA%\EldenRing\...`). Only read-only `File::open` and `fs::metadata`. No `fs::copy`, rename, delete, or truncate on that file.
+2. The original file is opened → read fully into memory → closed within one scope. Never store the handle.
+3. Parse from the copy in `%TEMP%\eldenring-rpc\` or from a buffer. The parser takes `&[u8]`, not a path.
+4. Manual experiments (Python, `xxd`) on the save are also **read-only** (`open(..., 'rb')`).
+5. The parser must not panic. An unrecognized layout must become an error, not wrong data.
+6. Never commit save files, fixtures, or Steam IDs.
+
+Full rules: `docs/rules.md`.
+
+## Save format
+
+See `docs/save-format-spec.md`. The things most often forgotten:
+- Little-endian BND4, not encrypted. Slot k: data at `0x310 + k*0x280010`, size `0x280000`, with its 16-byte MD5 right before it.
+- After the `0x20`-byte slot header comes a variable-size gaitem table, so every block after it **must be read sequentially**. Never hardcode absolute offsets for blocks after the gaitem table.
+- Fields marked 📄 are unverified. Verify them against the real save first, then change their status to ✅ in the spec.
+- Sanity invariant: `level == sum of the 8 attributes − 79`.
+
+## Commands
+
+```powershell
+cargo build
+cargo run                      # uses SAVE_PATH_TEMPLATE + PROFILE_ID
+cargo run -- "<path .sl2>"     # another file
+cargo test
+cargo fmt; cargo clippy
+```
+
+## User environment
+
+- Windows. Steam profile in use: `PROFILE_ID = "<steam-id>"` (the other folder, `...744`, only holds `.co2` files and is not supported).
+- `.sl2` only. `.co2` (Seamless Co-op) and PlayStation saves are out of scope.
+
+## Working style
+
+- **Code splitting:** one module per responsibility; `main.rs` only wires modules together.
+- **Clear names, few comments:** descriptive variable/function names instead of comments. Comment only to explain a non-obvious *why*.
+- All documentation, file names, and code comments are in English. Reply to the user in the language they write in (currently Indonesian).
+- Any behavior change: update `docs/workflow.md` and/or `docs/roadmap.md` in the same change.
