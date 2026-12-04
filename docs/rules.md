@@ -8,7 +8,7 @@ These rules apply to every code change, including changes made by AI.
 2. **Keep handles as short-lived as possible.** The original file is opened, read fully into memory, and closed immediately within one scope. Handles must not be stored in a struct or passed across functions.
 3. **No `fs::copy` from the original file.** The temp copy is made from the `snapshot::read_stable` buffer.
 4. **Parse only from the copy or a buffer.** The parser takes `&[u8]` and knows nothing about paths.
-5. **Allowed write locations** are only `%TEMP%\eldenring-rpc\` and the project's build/test folders.
+5. **Allowed write locations** are only `%TEMP%\eldenring-rpc\` and the project's build/test folders. Tests write only under `%TEMP%\eldenring-rpc\tests\` (via `test_scratch::ScratchDir`). The program refuses to start if the temp copy folder would be inside the save folder.
 6. **No save-editing features** in this project: no checksum rewriting, no "fix", no "restore".
 7. **Manual experiments** on the save (Python scripts, hex dumps) must be read-only: `open(path, 'rb')`, `xxd`, and similar.
 
@@ -39,6 +39,8 @@ These rules apply to every code change, including changes made by AI.
 ## 4. Output streams
 
 - **stdout carries data only**: text lines or JSON objects (one line each; multi-line with `pretty-json`), one per save change, flushed immediately.
+- The one exception: `--help`/`-h` prints usage to stdout (convention) and exits 0 without watching.
+- When stdout is closed (`BrokenPipe`), the program logs one line to stderr and exits 0.
 - **All logs go to stderr**: "watching...", warnings (corrupt slot, unverified version), errors, retries.
 - **No ANSI escape codes** on either stream. Any coloring comes from the host console.
 

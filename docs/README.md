@@ -47,7 +47,7 @@ Pretty-printed, multi-line JSON for humans (use a streaming JSON parser for cons
 cargo run -- --output pretty-json "D:\path\to\ER0000.sl2"
 ```
 
-Flags, placeholders, and the JSON shape: [workflow.md](workflow.md#9-output-exists). Bad arguments exit with code 2.
+Flags, placeholders, and the JSON shape: [workflow.md](workflow.md#9-output-exists); `cargo run -- --help` prints usage. Bad arguments exit with code 2.
 
 ## Core principle
 
