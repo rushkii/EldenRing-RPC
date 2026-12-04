@@ -14,6 +14,53 @@ impl fmt::Display for MapId {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct Gauge {
+    pub current: u32,
+    pub max: u32,
+    pub base_max: u32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Attributes {
+    pub vigor: u32,
+    pub mind: u32,
+    pub endurance: u32,
+    pub strength: u32,
+    pub dexterity: u32,
+    pub intelligence: u32,
+    pub faith: u32,
+    pub arcane: u32,
+}
+
+impl Attributes {
+    pub fn total(&self) -> u32 {
+        [
+            self.vigor,
+            self.mind,
+            self.endurance,
+            self.strength,
+            self.dexterity,
+            self.intelligence,
+            self.faith,
+            self.arcane,
+        ]
+        .into_iter()
+        .fold(0, u32::saturating_add)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct StatusBuildup {
+    pub poison: u32,
+    pub rot: u32,
+    pub bleed: u32,
+    pub death: u32,
+    pub frost: u32,
+    pub sleep: u32,
+    pub madness: u32,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
