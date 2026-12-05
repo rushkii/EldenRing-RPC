@@ -6,7 +6,7 @@ What happens while `safe-watch` runs. Parts that **exist** and parts that are **
 
 ```
             ┌──────────────────────────────────────────────┐
-            │ %APPDATA%\EldenRing\<PROFILE_ID>\ER0000.sl2  │  ← READ ONLY
+            │ %APPDATA%\EldenRing\<steam id>\ER0000.sl2   │  ← READ ONLY
             └──────────────────────┬───────────────────────┘
                                    │ Create/Modify event (notify, folder watch)
                                    ▼
@@ -51,7 +51,7 @@ What happens while `safe-watch` runs. Parts that **exist** and parts that are **
 
 ### 1. Resolve the save path (exists)
 
-- No argument: `SAVE_PATH_TEMPLATE` (`%APPDATA%/EldenRing/{chooseProfileId}/ER0000.sl2`) is expanded by `default_save_path()`. `%APPDATA%` comes from the environment, `{chooseProfileId}` from `PROFILE_ID`.
+- No argument: `save_locator::default_save_path()` lists `%APPDATA%\EldenRing\`, keeps the 17-digit Steam ID folders that contain `ER0000.sl2` (folders with only `.co2` are skipped), and picks the one whose save was written most recently. With more than one candidate it prints a warning on stderr. No candidate is an error that asks for a path argument. Detection only lists folders and reads metadata; it never opens a save.
 - With an argument: the given path is used as-is (for testing).
 - Before watching, the program refuses to start (stderr `error: ...`, exit code **2**) if the temp copy folder (`%TEMP%\eldenring-rpc\`) would lie inside the save file's folder, so the copy can never land next to the original. Paths are compared after canonicalization (`temp_copy::is_inside`); a path that does not exist yet is resolved through its deepest existing ancestor, or compared as given.
 
@@ -177,7 +177,8 @@ One line per change, no embedded newlines. Shape (abbreviated, real values from 
 |---|---|
 | `src/main.rs` | Parses CLI args, resolves the save path, wires modules together |
 | `src/cli.rs` | `parse_args`: `--output`, `--format`, `--help`/`-h`, positional save path; `USAGE` text |
-| `src/config.rs` | Save path template, profile ID, timing constants, temp dir name |
+| `src/config.rs` | Save folder and file names, timing constants, temp dir name |
+| `src/save_locator.rs` | Finds the default save: Steam ID folders under `%APPDATA%\EldenRing\`, newest `ER0000.sl2` |
 | `src/snapshot.rs` | `read_stable` (read-only, torn-read check, retry) and `content_hash` |
 | `src/watcher.rs` | Folder watch, event filtering, debounce, skip-if-unchanged |
 | `src/temp_copy.rs` | Writes the snapshot buffer to `%TEMP%\eldenring-rpc\ER0000.sl2`; `is_inside` guard against a copy folder inside the save folder |
@@ -200,8 +201,8 @@ One line per change, no embedded newlines. Shape (abbreviated, real values from 
 
 | Constant | Value | Purpose |
 |---|---|---|
-| `SAVE_PATH_TEMPLATE` | `%APPDATA%/EldenRing/{chooseProfileId}/ER0000.sl2` | save location template |
-| `PROFILE_ID` | `<steam-id>` | Steam ID folder in use |
+| `SAVE_FOLDER_NAME` | `EldenRing` | folder under `%APPDATA%` holding one folder per Steam profile |
+| `SAVE_FILE_NAME` | `ER0000.sl2` | save file name inside a profile folder |
 | `DEBOUNCE` | 300 ms | quiet time before reading |
 | `MAX_RETRIES` | 8 | read attempts per change |
 | `RETRY_DELAY` | 100 ms | base retry delay (grows linearly) |

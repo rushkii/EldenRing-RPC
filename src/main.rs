@@ -4,6 +4,7 @@ mod cli;
 mod config;
 mod output;
 mod save;
+mod save_locator;
 mod snapshot;
 mod temp_copy;
 #[cfg(test)]
@@ -32,7 +33,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     let save_path = match cli_options.save_path {
         Some(save_path) => save_path,
-        None => config::default_save_path()?,
+        None => {
+            let located = save_locator::default_save_path()?;
+            if located.profile_count > 1 {
+                eprintln!(
+                    "warning: {} Steam profiles have a save; using the most recently written one (pass a path to choose another)",
+                    located.profile_count
+                );
+            }
+            located.path
+        }
     };
     let temp_root = env::temp_dir();
     let save_folder = match save_path.parent() {

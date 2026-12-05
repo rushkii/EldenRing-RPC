@@ -5,7 +5,7 @@ Last updated: 2026-12-05
 ## Done
 
 - [x] Read-only real-time watcher (`notify`, folder watch, debounce, safe snapshot, retry, torn-read detection, skip when hash is unchanged).
-- [x] Save path as constants (`SAVE_PATH_TEMPLATE` + `PROFILE_ID`), optional path argument.
+- [x] Save path auto-detection (Steam profile folder with the newest `ER0000.sl2`), optional path argument.
 - [x] Basic format verified against the real save: unencrypted BND4, slot offsets, MD5, ProfileSummary, gaitem table, PlayerGameData (attributes, level, runes, name).
 
 ## Save parser
@@ -39,7 +39,7 @@ Design: [gui/README.md](gui/README.md). Status: **design done** (2026-12-05), im
 
 - [x] Screen design: layout, save file bar states, Stdout page, Discord page
 - [ ] Split shared code into `src/lib.rs`; GUI binary behind a `gui` feature
-- [ ] Save path auto-detection (replaces `PROFILE_ID` for the GUI)
+- [ ] Save file bar on top of `save_locator` (profile picker, manual path, states)
 - [ ] Settings file (needs a `rules.md` update for the new write location)
 - [ ] Stdout page
 - [ ] Discord IPC client + Discord page
@@ -48,4 +48,3 @@ Design: [gui/README.md](gui/README.md). Status: **design done** (2026-12-05), im
 
 - Discord Rich Presence from parser data (planned as part of the GUI, see above).
 - ID → name tables (items, places, bosses) from game data.
-- Profile (Steam ID) selection without a hardcoded constant.

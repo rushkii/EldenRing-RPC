@@ -6,7 +6,7 @@ Guidance for Claude when working in this repo. Full details live in `docs/`; thi
 
 Rust (crate `safe-watch`, edition 2021, dependencies: `notify 6`, `md-5`, `serde`, `serde_json`). The program watches Elden Ring's `ER0000.sl2` in real time, parses its contents, prints one line per change to stdout (text, JSON, or pretty-printed JSON), and will be used for Discord Rich Presence.
 
-- Code: `src/main.rs` (wiring only), `src/cli.rs` (args), `src/config.rs` (path + timing constants), `src/snapshot.rs` (safe read-only file read), `src/watcher.rs` (folder watch, debounce, change detection), `src/temp_copy.rs` (temp copy), `src/app.rs` (per-change pipeline), `src/active_slot.rs` (current slot), `src/output/{text,json}.rs` (formatters), `src/test_scratch.rs` (test-only scratch dirs), `src/save/` (parser: `bnd4`, `summary`, `slot`, `player`, `types`, `reader`, `error`). Module table: `docs/workflow.md`.
+- Code: `src/main.rs` (wiring only), `src/cli.rs` (args), `src/config.rs` (file names + timing constants), `src/save_locator.rs` (finds the save under `%APPDATA%\EldenRing\<steam id>\`), `src/snapshot.rs` (safe read-only file read), `src/watcher.rs` (folder watch, debounce, change detection), `src/temp_copy.rs` (temp copy), `src/app.rs` (per-change pipeline), `src/active_slot.rs` (current slot), `src/output/{text,json}.rs` (formatters), `src/test_scratch.rs` (test-only scratch dirs), `src/save/` (parser: `bnd4`, `summary`, `slot`, `player`, `types`, `reader`, `error`). Module table: `docs/workflow.md`.
 - Status and phases: `docs/roadmap.md`.
 - Program flow: `docs/workflow.md`.
 - Parser design: `docs/superpowers/specs/2026-12-05-save-parser-design.md`.
@@ -14,7 +14,7 @@ Rust (crate `safe-watch`, edition 2021, dependencies: `notify 6`, `md-5`, `serde
 
 ## Rules that must never be broken
 
-1. **Never write to the original save** (`%APPDATA%\EldenRing\...`). Only read-only `File::open` and `fs::metadata`. No `fs::copy`, rename, delete, or truncate on that file.
+1. **Never write to the original save** (`%APPDATA%\EldenRing\...`). Only read-only `File::open`, `fs::metadata`, and `fs::read_dir` (to find the profile folder). No `fs::copy`, rename, delete, or truncate on that file.
 2. The original file is opened → read fully into memory → closed within one scope. Never store the handle.
 3. Parse from the copy in `%TEMP%\eldenring-rpc\` or from a buffer. The parser takes `&[u8]`, not a path.
 4. Manual experiments (Python, `xxd`) on the save are also **read-only** (`open(..., 'rb')`).
@@ -37,7 +37,7 @@ See `docs/save-format-spec.md`. The things most often forgotten:
 
 ```powershell
 cargo build
-cargo run                      # uses SAVE_PATH_TEMPLATE + PROFILE_ID
+cargo run                      # auto-detects %APPDATA%\EldenRing\<steam id>\ER0000.sl2
 cargo run -- "<path .sl2>"     # another file
 cargo run -- --output json     # NDJSON, one object per change
 cargo run -- --output pretty-json   # same JSON, multi-line, for humans
@@ -49,7 +49,7 @@ cargo fmt; cargo clippy
 
 ## User environment
 
-- Windows. Steam profile in use: `PROFILE_ID = "<steam-id>"` (the other folder, `...744`, only holds `.co2` files and is not supported).
+- Windows. The save is auto-detected per Steam profile folder; folders with only `.co2` files are ignored. Never write a real Steam ID into the repo (code, docs, tests, or commit messages); tests use fake IDs.
 - `.sl2` only. `.co2` (Seamless Co-op) and PlayStation saves are out of scope.
 
 ## Working style

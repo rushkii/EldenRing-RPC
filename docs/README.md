@@ -21,7 +21,7 @@ A Rust program that watches the Elden Ring save (`ER0000.sl2`) in real time, par
 cargo run
 ```
 
-Without arguments, the program uses the save from `SAVE_PATH_TEMPLATE` + `PROFILE_ID` in `src/config.rs`. For another file:
+Without arguments, the program finds `%APPDATA%\EldenRing\<steam id>\ER0000.sl2` on its own (the most recently written one if several Steam profiles have a save). For another file:
 
 ```powershell
 cargo run -- "D:\path\to\ER0000.sl2"
