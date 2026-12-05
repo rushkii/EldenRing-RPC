@@ -10,6 +10,7 @@ Rust (crate `safe-watch`, edition 2021, dependencies: `notify 6`, `md-5`, `serde
 - Status and phases: `docs/roadmap.md`.
 - Program flow: `docs/workflow.md`.
 - Parser design: `docs/superpowers/specs/2026-12-05-save-parser-design.md`.
+- GUI design (GPUI, not implemented yet): `docs/gui/`, `docs/ui/`, `docs/pages/`.
 
 ## Rules that must never be broken
 

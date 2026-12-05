@@ -33,8 +33,19 @@ Design: [superpowers/specs/2026-12-05-save-parser-design.md](superpowers/specs/2
 - [ ] Event flags (raw bitfield)
 - [ ] ⚠️ Confirm the format of `menu_profile_save_load` and `tutorial_data`
 
+## GUI (GPUI)
+
+Design: [gui/README.md](gui/README.md). Status: **design done** (2026-12-05), implementation not started.
+
+- [x] Screen design: layout, save file bar states, Stdout page, Discord page
+- [ ] Split shared code into `src/lib.rs`; GUI binary behind a `gui` feature
+- [ ] Save path auto-detection (replaces `PROFILE_ID` for the GUI)
+- [ ] Settings file (needs a `rules.md` update for the new write location)
+- [ ] Stdout page
+- [ ] Discord IPC client + Discord page
+
 ## Next (separate projects)
 
-- Discord Rich Presence from parser data.
+- Discord Rich Presence from parser data (planned as part of the GUI, see above).
 - ID → name tables (items, places, bosses) from game data.
 - Profile (Steam ID) selection without a hardcoded constant.

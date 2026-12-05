@@ -1,0 +1,80 @@
+# GUI Architecture
+
+How the GUI wires the existing pipeline to the screen. Everything here is **planned**.
+
+## Data flow
+
+```
+ watcher thread (notify, existing)            Discord IPC thread (new)
+   debounce → read_stable → temp copy           named pipe \\.\pipe\discord-ipc-N
+   → SaveFile::parse → ActiveSlotTracker         handshake → READY (user) → SET_ACTIVITY
+            │  SaveEvent                                  ▲      │ DiscordEvent
+            ▼                                             │      ▼
+   ┌────────────────────────── async channels ───────────────────────────┐
+   │                                                                     │
+   ▼                                                                     │
+ UI task (cx.spawn) ──► Entity<AppState>.update(..) ──► cx.notify() ──► repaint
+                                │                                        │
+                                ├─► stdout sink (same formatter as CLI)  │
+                                └─► presence builder ── PresenceCommand ─┘
+```
+
+1. The watcher runs on its own thread exactly as today and sends a `SaveEvent` (parsed save + active slot, or an error) over a channel instead of printing.
+2. A UI task started with `cx.spawn` awaits the channel and updates `AppState`.
+3. On each update, two consumers run: the **stdout sink** (prints the line in the selected mode, so the GUI can still be piped like the CLI) and the **presence builder** (resolves Discord fields and queues a `SET_ACTIVITY`).
+4. The Discord thread owns the pipe, handles reconnects and rate limits, and reports `DiscordEvent`s (connecting, ready with user, error with close code, disconnected).
+
+Nothing in the GUI reads the save file directly. A new save path chosen in the UI restarts the watcher with that path.
+
+## State
+
+```rust
+struct AppState {
+    save_source: SaveSource,          // Detected { path, profiles } | Manual { path } | NotFound | Unreadable { path, message }
+    last_change: Option<SystemTime>,
+    save: Option<ParsedSave>,         // last good parse
+    active_slot: Option<usize>,
+    stdout: StdoutSettings,           // mode, template
+    discord: DiscordSettings,         // every field on the Discord page
+    discord_status: DiscordStatus,    // Offline | Connecting | Connected { user } | Error { code, message }
+    page: Page,                       // Stdout | Discord
+}
+```
+
+Settings (`StdoutSettings`, `DiscordSettings`, manual save path, selected profile) persist; runtime fields do not.
+
+## Modules
+
+| Module | Responsibility |
+|---|---|
+| `src/bin/gui.rs` | Starts GPUI, opens the window, wires modules |
+| `src/gui/app_state.rs` | `AppState` and its update functions |
+| `src/gui/save_locator.rs` | Save path auto-detection ([save-path-bar.md](../ui/save-path-bar.md)) |
+| `src/gui/settings.rs` | Load/save settings JSON |
+| `src/gui/workspace.rs` | Root view: layout regions |
+| `src/gui/title_bar.rs`, `save_bar.rs`, `sidebar.rs`, `status_bar.rs` | Layout regions ([layout.md](../ui/layout.md)) |
+| `src/gui/pages/stdout.rs`, `pages/discord.rs` | The two pages |
+| `src/gui/theme.rs` | Tokens from [design-tokens.md](design-tokens.md) |
+| `src/discord/ipc.rs` | Pipe framing (opcode + length + JSON), handshake, READY parsing |
+| `src/discord/presence.rs` | Builds the activity payload from settings + active slot |
+| `src/discord/client.rs` | Thread, reconnect loop, rate limiter |
+
+The Discord modules do not depend on GPUI, so a future headless RPC mode can reuse them.
+
+## Settings storage
+
+File: `%APPDATA%\eldenring-rpc\settings.json`, written atomically (write `settings.json.tmp`, then rename) by the GUI only.
+
+This is a **new write location**. Before implementation, add it to [rules.md](../rules.md) §1.5 "Allowed write locations", and add a startup guard like the temp folder one: refuse to write settings if the settings folder resolves inside `%APPDATA%\EldenRing\`.
+
+## Threads and failure
+
+| Failure | Behavior |
+|---|---|
+| Watcher error (file missing, locked) | Save file bar shows the state; watcher retries as today. |
+| Parse error | Last good `save` stays on screen; status bar shows the error; JSON stdout mode emits the `error` event as the CLI does. |
+| Discord not running | `Offline`; retry every 10 s. |
+| Discord closes the pipe | Map the close code (4000 invalid client ID, 4002 rate limited, …) to a message on the account card. |
+| stdout closed (`BrokenPipe`) | Unlike the CLI, the GUI keeps running and stops writing to stdout; one line to stderr. |
+
+The UI thread never blocks: all file and pipe I/O is on the worker threads.

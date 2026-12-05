@@ -11,6 +11,9 @@ A Rust program that watches the Elden Ring save (`ER0000.sl2`) in real time, par
 | [rules.md](rules.md) | Mandatory rules: save safety, robustness, code conventions, testing, privacy |
 | [save-format-spec.md](save-format-spec.md) | Binary layout of `.sl2` with the verification status of each field |
 | [superpowers/specs/](superpowers/specs/) | Feature design documents |
+| [gui/](gui/README.md) | Desktop GUI (GPUI) design: framework, architecture, design tokens |
+| [ui/](ui/layout.md) | GUI layout regions: [layout](ui/layout.md), [save file bar](ui/save-path-bar.md), [sidebar](ui/sidebar.md) |
+| [pages/](pages/stdout-page.md) | GUI pages: [Stdout](pages/stdout-page.md), [Discord](pages/discord-page.md) |
 
 ## Running
 
