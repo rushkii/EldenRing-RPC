@@ -65,6 +65,8 @@ These rules apply to every code change, including changes made by AI.
 
 - Save files, Steam IDs, and fixtures are **not committed**. The save is found by `save_locator` at run time; tests use fake 17-digit IDs.
 - Save data is not sent to any external service, except through the Discord RPC feature built for that purpose.
+- The Discord user id read from the IPC handshake is never shown, printed, or logged (`DiscordUser`'s `Debug` hides it). The Application ID lives only in the user's settings file; never write a real one into the repo, tests, or commit messages (tests use `100000000000000001`).
+- Game detection reads only the process list; the app never opens the game process, hooks it, or reads its memory.
 
 ## 8. Scope
 

@@ -1,6 +1,6 @@
 # Discord Page
 
-Status: **Parts A and B implemented**: header switch, Application, Text, Timestamp, Large/Small image, Button 1/2, Account and Preview cards, and the action footer (`src/gui/pages/discord.rs` wires the inputs; `discord_cards.rs` and `discord_preview.rs` render; `discord_model.rs` holds the tested logic, including `preview_lines`). The avatar image is not fetched yet; the Account card shows the initial letter.
+Status: **implemented and live-checked** (2026-12-07, against the Discord desktop client: connect, disconnect, Discord restart, a rejected Application ID showing 4000, queued updates, and the real game starting and quitting). Parts A and B: header switch, Application, Text, Timestamp, Large/Small image, Button 1/2, Account and Preview cards, and the action footer (`src/gui/pages/discord.rs` wires the inputs; `discord_cards.rs` and `discord_preview.rs` render; `discord_model.rs` holds the tested logic, including `preview_lines`). The avatar image is not fetched yet; the Account card shows the initial letter.
 
 Detection: every 10 s (off the UI thread) `discord::detect::running_discord_pipe` lists the named-pipe namespace and looks for `discord-ipc-0` … `-9`. Listing never connects to the pipe, so Discord sees nothing. Found → "Running"; not found → "Offline". "Connected" needs the handshake with an Application ID. A live connection wins over the listing (`DiscordStatus::with_detection`): the listing can miss a Discord that is running, while the client notices Discord closing the pipe on its own (below).
 
@@ -46,7 +46,7 @@ Rich Presence fed by the save. …
 
 No login and no token. The app connects to the Discord desktop client over its local IPC named pipe (`\\.\pipe\discord-ipc-0` … `-9`, first that answers), sends the handshake with the Application ID, and reads the `READY` dispatch, which carries the signed-in user: `id`, `username`, `global_name`, `avatar`. That is the same mechanism CustomRP uses to show the account name.
 
-The card shows avatar (from `cdn.discordapp.com/avatars/{id}/{avatar}.png`, cached; initial letter while loading or when unset), display name (`global_name`, else `username`), and `@username`, plus a status chip.
+The card shows an avatar circle with the name's initial letter (fetching the real avatar from `cdn.discordapp.com` is deferred: it needs an HTTP client), display name (`global_name`, else `username`), and `@username`, plus a status chip.
 
 | Status | Chip | Card text |
 |---|---|---|
@@ -56,7 +56,7 @@ The card shows avatar (from `cdn.discordapp.com/avatars/{id}/{avatar}.png`, cach
 | Connected | "Connected" (`success`) | name, @username, "Detected from the running Discord client over its local IPC pipe." |
 | Error | "Error" (`destructive`, card border `destructive` at 40%) | Mapped close code, e.g. 4000 "Application ID rejected. Check the ID in the Discord Developer Portal, then press Connect." |
 
-The user id is used only for the avatar URL and never printed or logged.
+The user id is kept only in memory (for the avatar URL once avatars are fetched); it is never shown, printed or logged, and `DiscordUser`'s `Debug` output hides it.
 
 ## Fields
 
@@ -79,7 +79,7 @@ All fields persist in settings. "{ph}" means the field accepts placeholders.
 | Small image | Key / Text {ph} / URL | `assets.small_*` | Same as large. |
 | Buttons | Button 1, Button 2: Text / URL | `buttons[]` | Label ≤ 32 chars, URL `https://`; empty text omits the button; max two. |
 
-Lengths and limits follow Discord's documented activity limits; verify them against the current docs when implementing and record any difference here.
+Lengths and limits follow Discord's documented activity limits (read 2026-12-06): at most two buttons, label 1–32 characters, URL 1–512 characters; timestamps in milliseconds. The 2–128 character range for Details and State and the 5 updates per 20 s are not in the current docs and are kept from earlier clients; the live check found Discord accepting every presence the page builds within them.
 
 Resolution rules for `{ph}` fields are the Stdout ones: unknown keys stay literal, control characters become `?`. A resolved Details or State shorter than 2 characters is not sent: the field is omitted and a `warning` line appears in the Text card description. The card's footer shows the resolved lengths live.
 
@@ -87,7 +87,7 @@ Resolution rules for `{ph}` fields are the Stdout ones: unknown keys stay litera
 
 | Option | `start` | `end` |
 |---|---|---|
-| Since last connection | time of the last successful handshake | none |
+| Since last connection | time of the last successful handshake; restarts on every reconnect, including the automatic ones after Discord restarts or the game starts | none |
 | Since last presence update | time of each `SET_ACTIVITY` | none |
 | Since EldenRing RPC started | app start time | none |
 | Your local time | today 00:00 local, so the counter shows the local clock | none |

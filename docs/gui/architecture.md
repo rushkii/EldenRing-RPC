@@ -22,7 +22,7 @@ How the GUI wires the existing pipeline to the screen. Everything here is **plan
 1. The watcher runs on its own thread exactly as today and sends a `SaveEvent` (parsed save + active slot, or an error) over a channel instead of printing.
 2. A UI task started with `cx.spawn` awaits the channel and updates `AppState`.
 3. On each update, two consumers run: the **stdout sink** (prints the line in the selected mode, so the GUI can still be piped like the CLI) and the **presence builder** (resolves Discord fields and queues a `SET_ACTIVITY`).
-4. The Discord thread owns the pipe, handles reconnects and rate limits, and reports `DiscordEvent`s (connecting, ready with user, error with close code, disconnected).
+4. The Discord thread owns the pipe, handles reconnects and rate limits, and reports `ClientEvent`s (`Connecting`, `Connected` with the user, `Updated`, `Queued`, `Disconnected`, `Error` with code and message).
 
 Nothing in the GUI reads the save file directly. A new save path chosen in the UI restarts the watcher with that path.
 
@@ -30,15 +30,21 @@ Nothing in the GUI reads the save file directly. A new save path chosen in the U
 
 ```rust
 struct AppState {
-    save_source: SaveSource,          // Detected { path, profiles } | Manual { path } | NotFound | Unreadable { path, message }
+    save_source: SaveSource,          // Detected | SeveralProfiles | NotFound | Manual | Unreadable
     last_change: Option<SystemTime>,
-    save: Option<ParsedSave>,         // last good parse
-    active_slot: Option<usize>,
-    stdout: StdoutSettings,           // mode, template
-    fonts: FontSettings,              // interface + monospace family
-    discord: DiscordSettings,         // every field on the Discord page
-    discord_status: DiscordStatus,    // Offline | Connecting | Connected { user } | Error { code, message }
-    page: Page,                       // Stdout | Discord
+    save: Option<ProcessedSave>,      // last good parse + active slot
+    stale: bool,
+    last_error: Option<String>,
+    settings: GuiSettings,            // stdout, fonts, discord, window, manual path, selected profile
+    page: Page,                       // Stdout | Discord | Settings
+    discord: DiscordStatus,           // Offline | Running { pipe } | Connecting { pipe } | Connected { user, pipe } | Error { code, message }
+    presence: BuiltActivity,          // last activity built from the active slot, sent or not
+    presence_updated_at: Option<SystemTime>,
+    presence_queued_for: Option<Duration>,
+    connected_at: Option<SystemTime>,
+    discord_connection_wanted: bool,  // set by Connect, cleared by Disconnect
+    game_running: bool,               // from the 5 s process-list check
+    app_started_at: SystemTime,
 }
 ```
 
@@ -76,9 +82,12 @@ Settings (`StdoutSettings`, `FontSettings`, `DiscordSettings`, `WindowSettings`,
 | `src/gui/pages/stdout_model.rs` | GPUI-free Stdout page logic: tab index, placeholder counts, unknown alert, filter |
 | `src/gui/widgets/placeholder_chip.rs` | `{key}` + value chip |
 | `src/gui/theme.rs` | Tokens from [design-tokens.md](design-tokens.md) |
-| `src/discord/ipc.rs` | Pipe framing (opcode + length + JSON), handshake, READY parsing |
-| `src/discord/presence.rs` | Builds the activity payload from settings + active slot |
-| `src/discord/client.rs` | Thread, reconnect loop, rate limiter |
+| `src/discord/ipc.rs` | Pipe framing (opcode + length + JSON, 64 KiB cap), handshake, READY parsing into `DiscordUser`, close codes |
+| `src/discord/settings.rs` | `DiscordSettings` (every field on the Discord page) and its enums |
+| `src/discord/activity.rs` | Builds the activity payload from settings + active slot (`build_activity`), with warnings and resolved lengths; `set_activity_command` |
+| `src/discord/rate_limit.rs` | `UpdateWindow`: at most 5 updates per 20 s |
+| `src/discord/session.rs` | One handshaken connection, strictly request/response (a synchronous pipe handle cannot be read and written from two threads) |
+| `src/discord/client.rs` | The client thread: one session at a time, reconnects every 10 s while wanted, paces sends through the update window, notices Discord closing an idle pipe (zero-byte `PeekNamedPipe`) |
 
 The Discord modules do not depend on GPUI, so a future headless RPC mode can reuse them.
 

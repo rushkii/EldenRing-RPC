@@ -31,7 +31,7 @@ Width 220 px, full window height, background `sidebar`, right `border`, padding 
 | Item | Lucide icon | Extra |
 |---|---|---|
 | Stdout | `terminal` | none |
-| Discord | `radio` | badge on the right with the Discord state word: Connected (`success`), Connecting (`warning`), Offline (`muted`), Error (`destructive`) |
+| Discord | `radio` | badge on the right with the Discord state word: Running and Connected (`success`; they differ by label), Connecting (`warning`), Offline (`muted`), Error (`destructive`) |
 | Settings | `settings` | pinned above the character card; opens [settings-page.md](../pages/settings-page.md) |
 
 The Discord brand logo is not used.
