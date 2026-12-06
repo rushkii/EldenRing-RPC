@@ -55,14 +55,14 @@ Settings (`StdoutSettings`, `FontSettings`, `DiscordSettings`, manual save path,
 | `src/gui/fonts.rs` | Bundled fonts (`register_bundled_fonts`), font choices and the fallback for an uninstalled family |
 | `src/gui/pages/settings.rs` | Settings page (fonts) |
 | `src/gui/widgets/card.rs` | Card, card title, and page header shared by the pages |
-| `src/gui/workspace.rs` | Root view: layout regions, key bindings, save feed lifecycle, settings persistence, 2 s save-presence check |
+| `src/gui/workspace.rs` | Root view: layout regions, key bindings, save feed lifecycle, settings persistence (flushed on close), 2 s save-presence check (the `is_file` runs on the background executor) |
 | `src/discord/detect.rs` | Is the Discord client running: lists `//./pipe/` for `discord-ipc-0…9` without connecting |
 | `src/gui/discord_status.rs` | `DiscordStatus` (Offline / Running) shown by the sidebar badge, status bar, and Discord page; polled every 10 s by the workspace |
 | `src/gui/widgets/page.rs` | `centered_page`: the scrollable page area with a centered content column |
 | `src/gui/save_presence.rs` | When to re-resolve the save: two missed checks in a row, or every tick while Not found |
 | `src/gui/save_bar.rs`, `sidebar.rs`, `status_bar.rs`, `window_controls.rs` | Layout regions ([layout.md](../ui/layout.md)); window controls replace the native title bar |
 | `src/gui/widgets/` | Small shared widgets (badges) |
-| `src/gui/save_feed.rs` | Background thread running `watcher::watch_file_until` + `pipeline::SaveProcessor`, sending `SaveEvent`s over a channel; stops on drop |
+| `src/gui/save_feed.rs` | Background thread running `watcher::watch_file_until` + `pipeline::SaveProcessor`, sending `SaveEvent`s over a channel. Dropping it asks the thread to stop without joining it (the UI thread never blocks); a process-wide lock keeps an old and a new feed from writing the temp copy at the same time |
 | `src/gui/stdout_sink.rs` | Writes one entry per change to stdout; a closed pipe stops writes, not the GUI |
 | `src/gui/cli_line.rs` | The equivalent `safe-watch` command line shown on the Stdout page |
 | `src/gui/pages/stdout.rs`, `pages/discord.rs` | The two pages; `discord.rs` is a "Not available yet" placeholder until Part 2, so the sidebar item, `Ctrl+2`, and the status bar's Discord text lead somewhere |
@@ -77,7 +77,7 @@ The Discord modules do not depend on GPUI, so a future headless RPC mode can reu
 
 ## Settings storage
 
-File: `%APPDATA%\eldenring-rpc\settings.json`, written atomically (write `settings.json.tmp`, then rename) by the GUI only.
+File: `%APPDATA%\eldenring-rpc\settings.json` (folder name `config::APP_DATA_DIR_NAME`), written atomically (write `settings.json.tmp`, then rename) by the GUI only. Edits are debounced 500 ms; an edit still waiting is written when the window closes or the app quits. Loading is per field: an invalid field (hand-edited) falls back to its own default with a stderr warning, the other fields are kept; a file that is not JSON at all gives all defaults and is left untouched. A loaded text template is flattened to one line, as typing it would be.
 
 This is a **new write location**. Before implementation, add it to [rules.md](../rules.md) §1.5 "Allowed write locations", and add a startup guard like the temp folder one: refuse to write settings if the settings folder resolves inside `%APPDATA%\EldenRing\`.
 
@@ -86,7 +86,9 @@ This is a **new write location**. Before implementation, add it to [rules.md](..
 | Failure | Behavior |
 |---|---|
 | Watcher error (file missing, locked) | Save file bar shows the state; watcher retries as today. |
-| Parse error | Last good `save` stays on screen; status bar shows the error; JSON stdout mode emits the `error` event as the CLI does. |
+| Parse error | Last good `save` stays on screen; status bar shows "Parse error: …"; JSON stdout mode emits the `error` event as the CLI does; text mode warns about corrupt or unparsed slots on stderr, as the CLI does. |
+| Temp copy write fails | Status bar shows the I/O message as is (no "Parse error" label); the save source is not marked unreadable. |
+| Paths in messages | Every path shown in the status bar or on stderr has its Steam ID folder masked (`save_locator::masked_path`); watcher errors from `notify` have their path list removed. |
 | Discord not running | `Offline`; retry every 10 s. |
 | Discord closes the pipe | Map the close code (4000 invalid client ID, 4002 rate limited, …) to a message on the account card. |
 | stdout closed (`BrokenPipe`) | Unlike the CLI, the GUI keeps running and stops writing to stdout; one line to stderr. |

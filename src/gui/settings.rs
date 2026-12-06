@@ -4,11 +4,15 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::{
-    config::TEMP_COPY_DIR_NAME,
-    gui::fonts::{BUNDLED_MONO_FONT, BUNDLED_UI_FONT},
+    config::APP_DATA_DIR_NAME,
+    gui::{
+        cli_line::single_line_template,
+        fonts::{BUNDLED_MONO_FONT, BUNDLED_UI_FONT},
+    },
     output::{text::DEFAULT_TEXT_TEMPLATE, OutputMode},
     temp_copy::is_inside,
 };
@@ -82,9 +86,7 @@ impl Error for SettingsError {}
 
 /// `<appdata>\eldenring-rpc\settings.json`.
 pub fn settings_path(appdata_dir: &Path) -> PathBuf {
-    appdata_dir
-        .join(TEMP_COPY_DIR_NAME)
-        .join(SETTINGS_FILE_NAME)
+    appdata_dir.join(APP_DATA_DIR_NAME).join(SETTINGS_FILE_NAME)
 }
 
 /// A missing file is the normal first run; an unreadable one is reported and
@@ -101,12 +103,58 @@ pub fn load_settings(path: &Path) -> GuiSettings {
             return GuiSettings::default();
         }
     };
-    serde_json::from_slice(&stored).unwrap_or_else(|error| {
-        eprintln!(
-            "warning: settings {} are invalid ({error}); using defaults",
-            path.display()
-        );
-        GuiSettings::default()
+    let stored: Value = match serde_json::from_slice(&stored) {
+        Ok(stored) => stored,
+        Err(error) => {
+            eprintln!(
+                "warning: settings {} are invalid ({error}); using defaults",
+                path.display()
+            );
+            return GuiSettings::default();
+        }
+    };
+    let mut settings = settings_from_json(&stored);
+    settings.stdout.text_template = single_line_template(&settings.stdout.text_template);
+    settings
+}
+
+// Field by field, so one hand-edited mistake resets only that field.
+fn settings_from_json(stored: &Value) -> GuiSettings {
+    let defaults = GuiSettings::default();
+    let stdout = stored.get("stdout");
+    let fonts = stored.get("fonts");
+    GuiSettings {
+        stdout: StdoutSettings {
+            output_mode: field_or(stdout, "stdout.output_mode", defaults.stdout.output_mode),
+            text_template: field_or(
+                stdout,
+                "stdout.text_template",
+                defaults.stdout.text_template,
+            ),
+        },
+        fonts: FontSettings {
+            ui_font_family: field_or(fonts, "fonts.ui_font_family", defaults.fonts.ui_font_family),
+            mono_font_family: field_or(
+                fonts,
+                "fonts.mono_font_family",
+                defaults.fonts.mono_font_family,
+            ),
+        },
+        manual_save_path: field_or(Some(stored), "manual_save_path", defaults.manual_save_path),
+        selected_profile: field_or(Some(stored), "selected_profile", defaults.selected_profile),
+    }
+}
+
+/// `dotted_name`'s last segment is the key inside `section`; the full name is
+/// only for the warning.
+fn field_or<T: DeserializeOwned>(section: Option<&Value>, dotted_name: &str, default: T) -> T {
+    let key = dotted_name.rsplit('.').next().unwrap_or(dotted_name);
+    let Some(stored) = section.and_then(|section| section.get(key)) else {
+        return default;
+    };
+    T::deserialize(stored).unwrap_or_else(|error| {
+        eprintln!("warning: setting {dotted_name} is invalid ({error}); using its default");
+        default
     })
 }
 
@@ -202,6 +250,50 @@ mod tests {
         assert_eq!(settings.stdout.output_mode, OutputMode::Json);
         assert_eq!(settings.fonts.ui_font_family, BUNDLED_UI_FONT);
         assert_eq!(settings.fonts.mono_font_family, BUNDLED_MONO_FONT);
+    }
+
+    #[test]
+    fn a_hand_edited_template_with_line_breaks_loads_as_one_line() {
+        let scratch = ScratchDir::new("settings_multiline_template");
+        let path = scratch.path().join("settings.json");
+        fs::write(
+            &path,
+            br#"{"stdout": {"text_template": "{name}\r\nLv {level}"}}"#,
+        )
+        .unwrap();
+
+        assert_eq!(
+            load_settings(&path).stdout.text_template,
+            "{name} Lv {level}"
+        );
+    }
+
+    #[test]
+    fn one_invalid_field_keeps_the_valid_ones() {
+        let scratch = ScratchDir::new("settings_one_invalid_field");
+        let path = scratch.path().join("settings.json");
+        fs::write(
+            &path,
+            br#"{
+                "stdout": {"output_mode": "xml", "text_template": "{name}"},
+                "fonts": {"ui_font_family": 5, "mono_font_family": "Consolas"},
+                "manual_save_path": "D:/Backups/ER0000.sl2",
+                "selected_profile": ["not", "a", "path"]
+            }"#,
+        )
+        .unwrap();
+
+        let settings = load_settings(&path);
+
+        assert_eq!(settings.stdout.output_mode, OutputMode::Text);
+        assert_eq!(settings.stdout.text_template, "{name}");
+        assert_eq!(settings.fonts.ui_font_family, BUNDLED_UI_FONT);
+        assert_eq!(settings.fonts.mono_font_family, "Consolas");
+        assert_eq!(
+            settings.manual_save_path,
+            Some(std::path::PathBuf::from("D:/Backups/ER0000.sl2"))
+        );
+        assert_eq!(settings.selected_profile, None);
     }
 
     #[test]

@@ -29,7 +29,7 @@ pub fn watcher_status(
         return (WatcherTone::Idle, "Save not found".to_string());
     };
     if let Some(error) = &state.last_error {
-        return (WatcherTone::Error, format!("Parse error: {error}"));
+        return (WatcherTone::Error, error.clone());
     }
     let file_name = watched_path
         .file_name()
@@ -140,7 +140,7 @@ mod tests {
         let mut failed = state_with(SaveSource::Detected {
             path: PathBuf::from(r"C:\saves\ER0000.sl2"),
         });
-        failed.last_error = Some("BND4 at offset 0x0: bad magic".to_string());
+        failed.last_error = Some("Parse error: BND4 at offset 0x0: bad magic".to_string());
         assert_eq!(
             watcher_status(&failed, fixed_clock),
             (

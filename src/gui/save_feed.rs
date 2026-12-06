@@ -2,9 +2,9 @@ use std::{
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc,
+        Arc, Mutex, PoisonError,
     },
-    thread::{self, JoinHandle},
+    thread,
     time::SystemTime,
 };
 
@@ -26,10 +26,14 @@ pub enum SaveEvent {
     },
 }
 
-/// Watches one save on a background thread; dropping it stops the watcher.
+/// Every feed writes the same temp copy. Dropping a feed does not wait for its
+/// thread, so an old and a new feed may overlap; this keeps their writes apart.
+static TEMP_COPY_WRITER: Mutex<()> = Mutex::new(());
+
+/// Watches one save on a background thread; dropping it asks the watcher to
+/// stop without blocking the UI thread on it.
 pub struct SaveFeed {
     stop_requested: Arc<AtomicBool>,
-    watcher_thread: Option<JoinHandle<()>>,
 }
 
 impl SaveFeed {
@@ -40,11 +44,17 @@ impl SaveFeed {
         let (event_sender, event_receiver) = unbounded();
         let stop_requested = Arc::new(AtomicBool::new(false));
         let watcher_stop = Arc::clone(&stop_requested);
-        let watcher_thread = thread::spawn(move || {
+        thread::spawn(move || {
             let mut processor = SaveProcessor::new(temp_root);
             let result = watch_file_until(&save_path, &watcher_stop, |save_bytes| {
                 let at = SystemTime::now();
-                let event = match processor.process(save_bytes) {
+                let processed = {
+                    let _only_writer = TEMP_COPY_WRITER
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner);
+                    processor.process(save_bytes)
+                };
+                let event = match processed {
                     Ok(processed) => SaveEvent::Changed { processed, at },
                     Err(error) => {
                         eprintln!("error: {}", error.stderr_message);
@@ -57,10 +67,7 @@ impl SaveFeed {
                 eprintln!("error: watcher stopped: {error}");
             }
         });
-        let feed = SaveFeed {
-            stop_requested,
-            watcher_thread: Some(watcher_thread),
-        };
+        let feed = SaveFeed { stop_requested };
         (feed, event_receiver)
     }
 }
@@ -68,9 +75,6 @@ impl SaveFeed {
 impl Drop for SaveFeed {
     fn drop(&mut self) {
         self.stop_requested.store(true, Ordering::Relaxed);
-        if let Some(watcher_thread) = self.watcher_thread.take() {
-            let _ = watcher_thread.join();
-        }
     }
 }
 
@@ -117,6 +121,25 @@ mod tests {
         }
         let drop_started = Instant::now();
         drop(feed);
-        assert!(drop_started.elapsed() < Duration::from_secs(1));
+        assert!(drop_started.elapsed() < Duration::from_millis(50));
+    }
+
+    #[test]
+    fn the_watcher_thread_ends_after_drop() {
+        let scratch = ScratchDir::new("save_feed_stops");
+        let save_path = scratch.path().join("ER0000.sl2");
+        fs::write(&save_path, b"not a save").unwrap();
+
+        let (feed, mut events) = SaveFeed::start(save_path, scratch.path().join("temp"));
+        drop(feed);
+        let (closed_sender, closed_receiver) = mpsc::channel();
+        thread::spawn(move || {
+            while futures::executor::block_on(events.next()).is_some() {}
+            let _ = closed_sender.send(());
+        });
+
+        closed_receiver
+            .recv_timeout(Duration::from_secs(2))
+            .expect("the thread drops its sender once it stops");
     }
 }

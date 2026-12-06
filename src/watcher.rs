@@ -40,8 +40,10 @@ pub fn watch_file_until(
 
     // Watch the folder: the game may replace the save via rename, which drops a per-file watch.
     let (event_sender, event_receiver) = mpsc::channel();
-    let mut fs_watcher = recommended_watcher(event_sender)?;
-    fs_watcher.watch(watch_dir, RecursiveMode::NonRecursive)?;
+    let mut fs_watcher = recommended_watcher(event_sender).map_err(without_paths)?;
+    fs_watcher
+        .watch(watch_dir, RecursiveMode::NonRecursive)
+        .map_err(without_paths)?;
 
     let mut last_content_hash = None;
     emit_if_changed(target, &mut last_content_hash, &mut on_change);
@@ -64,6 +66,12 @@ pub fn watch_file_until(
         }
         emit_if_changed(target, &mut last_content_hash, &mut on_change);
     }
+}
+
+// notify's message lists the paths, which include the Steam ID folder.
+fn without_paths(mut error: notify::Error) -> notify::Error {
+    error.paths.clear();
+    error
 }
 
 // Access events are ignored, otherwise our own reads would retrigger the watcher.
@@ -119,6 +127,14 @@ mod tests {
 
     use super::*;
     use crate::test_scratch::ScratchDir;
+
+    #[test]
+    fn watcher_errors_drop_the_paths_that_hold_the_steam_id() {
+        let error =
+            notify::Error::path_not_found().add_path(r"C:\EldenRing\76561190000000001".into());
+
+        assert_eq!(without_paths(error).to_string(), "No path was found.");
+    }
 
     #[test]
     fn stops_when_requested() {

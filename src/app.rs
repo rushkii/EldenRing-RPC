@@ -81,7 +81,8 @@ fn json_style(output_mode: OutputMode) -> Option<JsonStyle> {
     }
 }
 
-fn report_unreadable_slots(save: &SaveFile) {
+/// Text mode has no error events on stdout, so bad slots are reported on stderr.
+pub fn report_unreadable_slots(save: &SaveFile) {
     for (slot_index, state) in save.slots.iter().enumerate() {
         match state {
             SlotState::Corrupt => eprintln!("warning: slot {slot_index} is corrupt"),

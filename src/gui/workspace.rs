@@ -15,7 +15,7 @@ use gpui_kit::{
 };
 
 use crate::{
-    app::{error_entry, format_entry},
+    app::{error_entry, format_entry, report_unreadable_slots},
     discord::detect::running_discord_pipe,
     gui::{
         app_state::{AppState, Page},
@@ -36,6 +36,7 @@ use crate::{
         theme::apply_fonts,
         window_controls::window_controls_row,
     },
+    output::OutputMode,
     save_locator::{detect_saves_in, LocateError},
     temp_copy::check_watchable,
 };
@@ -106,6 +107,12 @@ impl Workspace {
         let stdout_page = cx.new(|cx| StdoutPage::new(state.clone(), window, cx));
         let settings_page = cx.new(|cx| SettingsPage::new(state.clone(), window, cx));
         let subscriptions = vec![
+            // Closing the window releases the workspace; quitting may not, so both flush.
+            cx.on_release(|workspace, cx| workspace.flush_pending_settings_save(cx)),
+            cx.on_app_quit(|workspace, cx| {
+                workspace.flush_pending_settings_save(cx);
+                futures::future::ready(())
+            }),
             cx.subscribe_in(&save_bar, window, Self::on_save_bar_event),
             cx.subscribe(
                 &stdout_page,
@@ -124,8 +131,29 @@ impl Workspace {
             cx.background_executor()
                 .timer(SAVE_PRESENCE_CHECK_INTERVAL)
                 .await;
+            let Ok(checked_path) = workspace.update(cx, |workspace, cx| {
+                workspace
+                    .state
+                    .read(cx)
+                    .save_source
+                    .watched_path()
+                    .map(Path::to_path_buf)
+            }) else {
+                break;
+            };
+            // A save on a slow network share must not stall the UI thread.
+            let file_exists = match checked_path.clone() {
+                Some(path) => {
+                    cx.background_executor()
+                        .spawn(async move { path.is_file() })
+                        .await
+                }
+                None => false,
+            };
             if workspace
-                .update(cx, |workspace, cx| workspace.check_save_presence(cx))
+                .update(cx, |workspace, cx| {
+                    workspace.check_save_presence(checked_path.as_deref(), file_exists, cx)
+                })
                 .is_err()
             {
                 break;
@@ -292,6 +320,14 @@ impl Workspace {
         }));
     }
 
+    /// Writes an edit still waiting out the debounce, so it is not lost on close.
+    fn flush_pending_settings_save(&mut self, cx: &App) {
+        if self.pending_settings_save.take().is_some() {
+            let settings = self.state.read(cx).settings.clone();
+            self.persist_settings(&settings);
+        }
+    }
+
     pub fn persist_settings(&self, settings: &GuiSettings) {
         let (Some(settings_path), Some(save_root)) =
             (&self.paths.settings_path, &self.paths.save_root)
@@ -318,9 +354,19 @@ impl Workspace {
         cx.notify();
     }
 
-    fn check_save_presence(&mut self, cx: &mut Context<Self>) {
+    /// `file_exists` was measured for `checked_path`; a source switched in the
+    /// meantime is left for the next tick.
+    fn check_save_presence(
+        &mut self,
+        checked_path: Option<&Path>,
+        file_exists: bool,
+        cx: &mut Context<Self>,
+    ) {
         let save_source = self.state.read(cx).save_source.clone();
-        if self.presence.should_resolve(&save_source, Path::is_file) {
+        if save_source.watched_path() != checked_path {
+            return;
+        }
+        if self.presence.should_resolve(&save_source, |_| file_exists) {
             self.resolve_and_restart(false, cx);
         }
     }
@@ -362,11 +408,16 @@ impl Workspace {
     fn handle_save_event(&mut self, event: SaveEvent, cx: &mut Context<Self>) {
         let stdout_settings = self.state.read(cx).settings.stdout.clone();
         let entry = match &event {
-            SaveEvent::Changed { processed, .. } => Some(format_entry(
-                processed,
-                stdout_settings.output_mode,
-                &stdout_settings.text_template,
-            )),
+            SaveEvent::Changed { processed, .. } => {
+                if stdout_settings.output_mode == OutputMode::Text {
+                    report_unreadable_slots(&processed.save);
+                }
+                Some(format_entry(
+                    processed,
+                    stdout_settings.output_mode,
+                    &stdout_settings.text_template,
+                ))
+            }
             SaveEvent::Failed { error, .. } => error_entry(error, stdout_settings.output_mode),
         };
         if let Some(entry) = entry {

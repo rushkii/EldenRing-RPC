@@ -1,4 +1,4 @@
-use std::env;
+use std::{env, process};
 
 use gpui_kit::{
     component::TitleBar,
@@ -47,10 +47,13 @@ fn main() {
                 window_min_size: Some(size(px(MINIMUM_WINDOW_SIZE.0), px(MINIMUM_WINDOW_SIZE.1))),
                 ..TitleBar::window_options()
             };
-            gpui_kit::open_window(options, cx, |window, cx| {
+            let opened = gpui_kit::open_window(options, cx, |window, cx| {
                 cx.new(|cx| Workspace::new(settings, paths, window, cx))
-            })
-            .expect("the main window opens");
+            });
+            if let Err(error) = opened {
+                eprintln!("error: could not open the main window: {error}");
+                process::exit(1);
+            }
             cx.on_window_closed(|cx, _| cx.quit()).detach();
         });
 }

@@ -9,6 +9,8 @@ use crate::{
     save::slot::CharacterSlot,
 };
 
+const PARSE_ERROR_LABEL: &str = "Parse error: ";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
     Stdout,
@@ -94,7 +96,10 @@ impl AppState {
                 .into_unreadable(error.event_message.clone());
             self.source_before_failure = Some(std::mem::replace(&mut self.save_source, unreadable));
         }
-        self.last_error = Some(error.event_message);
+        self.last_error = Some(match error.kind {
+            PipelineErrorKind::Parse => format!("{PARSE_ERROR_LABEL}{}", error.event_message),
+            PipelineErrorKind::TempCopy => error.event_message,
+        });
     }
 }
 
@@ -178,7 +183,7 @@ mod tests {
         assert!(!state.stale);
         assert_eq!(
             state.last_error.as_deref(),
-            Some("BND4 at offset 0x0: bad magic")
+            Some("Parse error: BND4 at offset 0x0: bad magic")
         );
         assert!(state.active_slot().is_none());
     }

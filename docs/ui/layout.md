@@ -50,7 +50,7 @@ See [sidebar.md](sidebar.md). 220 px, full height.
 ## Status bar
 
 - 28 px, top `border`, 11 px text in `muted_foreground`, padding-x 24.
-- Left: watcher state with a 6 px dot and words: "Watching ER0000.sl2 · last change 14:02:31", "Save not found", "Reading… (retry 3/8)", "Parse error: …".
+- Left: watcher state with a 6 px dot and words: "Watching ER0000.sl2 · last change 14:02:31", "Save not found", "Reading… (retry 3/8)", "Parse error: …" (only for parser failures; a temp-copy or guard error shows its own message without that label).
 - Right: Discord state: "Discord · Connected as <name>", "Discord · Offline", "Discord · Error 4000".
 - Clicking the left part focuses the save file bar; clicking the right part opens the Discord page.
 

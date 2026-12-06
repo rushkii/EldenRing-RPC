@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::config::TEMP_COPY_DIR_NAME;
+use crate::{config::TEMP_COPY_DIR_NAME, save_locator::masked_path};
 
 const TEMP_COPY_FILE_NAME: &str = "ER0000.sl2";
 
@@ -30,8 +30,8 @@ pub fn check_watchable(save_path: &Path, temp_root: &Path) -> Result<(), String>
     if is_inside(&copy_dir, save_folder) {
         return Err(format!(
             "the temp copy folder {} is inside the save folder {}; refusing to write there",
-            copy_dir.display(),
-            save_folder.display()
+            masked_path(&copy_dir),
+            masked_path(save_folder)
         ));
     }
     Ok(())
@@ -140,5 +140,17 @@ mod tests {
 
         assert!(check_watchable(&inside, &temp_root).is_err());
         assert!(check_watchable(&temp_root.join("saves").join("ER0000.sl2"), &temp_root).is_ok());
+    }
+
+    #[test]
+    fn guard_message_masks_the_steam_id() {
+        let scratch = ScratchDir::new("temp_copy_guard_mask");
+        let temp_root = scratch.path().join("76561190000000001");
+        let inside = temp_root.join("eldenring-rpc").join("ER0000.sl2");
+
+        let message = check_watchable(&inside, &temp_root).unwrap_err();
+
+        assert!(!message.contains("76561190000000001"), "{message}");
+        assert!(message.contains("76561190•••••••••"), "{message}");
     }
 }

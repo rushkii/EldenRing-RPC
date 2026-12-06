@@ -30,7 +30,11 @@ These rules apply to every code change, including changes made by AI.
 - Current dependencies and why:
   - `notify`: folder watching.
   - `md-5`: slot and profile checksum verification.
-  - `serde` + `serde_json`: JSON output (`--output json`, `--output pretty-json`).
+  - `serde` + `serde_json`: JSON output (`--output json`, `--output pretty-json`) and the GUI settings file.
+  - GUI only, behind the `gui` feature (the CLI build does not compile them):
+    - `gpui-kit` (pinned `=0.12.0`): GPUI plus `gpui-component` widgets and icon assets; the pin keeps the pre-1.0 GPUI API from shifting under us.
+    - `futures`: the unbounded channel from the watcher thread to the UI, and `StreamExt` to read it.
+    - `chrono`: local wall-clock time for "last change HH:MM:SS" in the status bar.
   - Binary parsing uses no crate (no `binrw`/`byteorder`).
 - Every offset/size is a named constant or has a comment referencing [save-format-spec.md](save-format-spec.md). No unexplained magic numbers.
 - Fields that are not understood yet are kept as raw bytes (`Vec<u8>` / `[u8; N]`), never guessed.

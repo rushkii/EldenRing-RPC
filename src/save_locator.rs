@@ -182,6 +182,24 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
+    fn masks_the_steam_id_next_to_a_non_utf8_folder() {
+        use std::{ffi::OsString, os::windows::ffi::OsStringExt};
+
+        const UNPAIRED_SURROGATE: u16 = 0xD800;
+        let odd_folder = OsString::from_wide(&[u16::from(b'a'), UNPAIRED_SURROGATE]);
+        let path = Path::new(r"D:\")
+            .join(odd_folder)
+            .join("76561190000000001")
+            .join("ER0000.sl2");
+
+        assert_eq!(
+            masked_path(&path),
+            "D:\\a\u{FFFD}\\76561190•••••••••\\ER0000.sl2"
+        );
+    }
+
+    #[test]
     fn masks_only_the_steam_id_folder() {
         assert!(masked_path(Path::new(
             r"C:\Users\a\AppData\Roaming\EldenRing\76561190000000001\ER0000.sl2"
