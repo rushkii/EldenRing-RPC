@@ -25,7 +25,7 @@ use crate::{
         app_state::{AppState, Page},
         discord_status::{DiscordStatus, OpenSession},
         pages::{
-            discord::discord_page,
+            discord::{DiscordPage, DiscordPageRequest, DiscordSettingsChanged},
             settings::{FontSettingsChanged, SettingsPage},
             stdout::{StdoutPage, StdoutSettingsChanged},
         },
@@ -91,6 +91,7 @@ pub struct Workspace {
     paths: WorkspacePaths,
     save_bar: Entity<SaveBar>,
     stdout_page: Entity<StdoutPage>,
+    discord_page: Entity<DiscordPage>,
     settings_page: Entity<SettingsPage>,
     pending_settings_save: Option<Task<()>>,
     presence: PresenceCheck,
@@ -122,6 +123,7 @@ impl Workspace {
         let state = cx.new(|_| AppState::new(save_source, settings));
         let save_bar = cx.new(|cx| SaveBar::new(state.clone(), window, cx));
         let stdout_page = cx.new(|cx| StdoutPage::new(state.clone(), window, cx));
+        let discord_page = cx.new(|cx| DiscordPage::new(state.clone(), window, cx));
         let settings_page = cx.new(|cx| SettingsPage::new(state.clone(), window, cx));
         let subscriptions = vec![
             // Closing the window releases the workspace; quitting may not, so both flush.
@@ -134,6 +136,18 @@ impl Workspace {
             cx.subscribe(
                 &stdout_page,
                 |workspace, _, _: &StdoutSettingsChanged, cx| workspace.schedule_settings_save(cx),
+            ),
+            cx.subscribe(
+                &discord_page,
+                |workspace, _, _: &DiscordSettingsChanged, cx| {
+                    workspace.on_discord_settings_changed(cx)
+                },
+            ),
+            cx.subscribe(
+                &discord_page,
+                |workspace, _, request: &DiscordPageRequest, cx| {
+                    workspace.handle_discord_page_request(request, cx)
+                },
             ),
             cx.subscribe(
                 &settings_page,
@@ -221,6 +235,7 @@ impl Workspace {
             paths,
             save_bar,
             stdout_page,
+            discord_page,
             settings_page,
             pending_settings_save: None,
             presence: PresenceCheck::new(),
@@ -301,6 +316,10 @@ impl Workspace {
     }
 
     fn disconnect_discord(&mut self, _: &DisconnectDiscord, _: &mut Window, _: &mut Context<Self>) {
+        self.end_discord_connection();
+    }
+
+    fn end_discord_connection(&mut self) {
         self.discord_connection_wanted = false;
         self.discord_session = None;
         self.discord_client.send(ClientCommand::Disconnect);
@@ -308,6 +327,19 @@ impl Workspace {
 
     fn update_presence(&mut self, _: &UpdatePresence, _: &mut Window, cx: &mut Context<Self>) {
         self.rebuild_presence(true, cx);
+    }
+
+    fn handle_discord_page_request(
+        &mut self,
+        request: &DiscordPageRequest,
+        cx: &mut Context<Self>,
+    ) {
+        match request {
+            DiscordPageRequest::Connect => self.connect_discord_if_configured(cx),
+            DiscordPageRequest::Disconnect => self.end_discord_connection(),
+            DiscordPageRequest::UpdatePresence => self.rebuild_presence(true, cx),
+            DiscordPageRequest::OpenPlaceholderList => self.show_page(Page::Stdout, cx),
+        }
     }
 
     /// Called by the Discord page after an edit: the preview follows at once,
@@ -328,7 +360,7 @@ impl Workspace {
             state.set_presence(presence);
             cx.notify();
         });
-        if send && self.discord_session.is_some() {
+        if should_send_presence(send, activity.is_none(), self.discord_session.is_some()) {
             self.discord_client
                 .send(ClientCommand::SetActivity(activity));
         }
@@ -357,7 +389,9 @@ impl Workspace {
             state.discord = std::mem::take(&mut state.discord).apply_client_event(&event);
             match event {
                 ClientEvent::Connected { at, .. } => state.connected_at = Some(at),
-                ClientEvent::Disconnected => state.connected_at = None,
+                ClientEvent::Connecting { .. } | ClientEvent::Disconnected => {
+                    state.connected_at = None
+                }
                 ClientEvent::Updated { at } => {
                     state.discord =
                         std::mem::take(&mut state.discord).after_update(session.as_ref());
@@ -365,7 +399,7 @@ impl Workspace {
                     state.presence_queued_for = None;
                 }
                 ClientEvent::Queued { send_in } => state.presence_queued_for = Some(send_in),
-                ClientEvent::Connecting { .. } | ClientEvent::Error { .. } => {}
+                ClientEvent::Error { .. } => {}
             }
             cx.notify();
         });
@@ -587,6 +621,12 @@ impl Workspace {
     }
 }
 
+/// A presence left over from a character that is gone would be wrong, so the
+/// clear goes out even when save changes are not sent.
+fn should_send_presence(send_requested: bool, activity_is_none: bool, session_open: bool) -> bool {
+    session_open && (send_requested || activity_is_none)
+}
+
 fn resolve_with(
     settings: &GuiSettings,
     save_root: Option<&Path>,
@@ -649,10 +689,29 @@ impl Render for Workspace {
                     .child(self.save_bar.clone())
                     .child(match state.page {
                         Page::Stdout => self.stdout_page.clone().into_any_element(),
-                        Page::Discord => discord_page(&state.discord, cx).into_any_element(),
+                        Page::Discord => self.discord_page.clone().into_any_element(),
                         Page::Settings => self.settings_page.clone().into_any_element(),
                     })
                     .child(status_bar),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::should_send_presence;
+
+    #[test]
+    fn sends_a_requested_presence_only_over_an_open_session() {
+        assert!(should_send_presence(true, false, true));
+        assert!(!should_send_presence(true, false, false));
+        assert!(!should_send_presence(false, false, true));
+    }
+
+    #[test]
+    fn a_clear_goes_out_even_when_save_changes_do_not_send() {
+        assert!(should_send_presence(false, true, true));
+        assert!(should_send_presence(true, true, true));
+        assert!(!should_send_presence(false, true, false));
     }
 }

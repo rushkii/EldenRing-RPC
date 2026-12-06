@@ -66,7 +66,9 @@ Settings (`StdoutSettings`, `FontSettings`, `DiscordSettings`, manual save path,
 | `src/gui/save_feed.rs` | Background thread running `watcher::watch_file_until` + `pipeline::SaveProcessor`, sending `SaveEvent`s over a channel. Dropping it asks the thread to stop without joining it (the UI thread never blocks); a process-wide lock keeps an old and a new feed from writing the temp copy at the same time |
 | `src/gui/stdout_sink.rs` | Writes one entry per change to stdout; a closed pipe stops writes, not the GUI |
 | `src/gui/cli_line.rs` | The equivalent `safe-watch` command line shown on the Stdout page |
-| `src/gui/pages/stdout.rs`, `pages/discord.rs` | The two pages; `discord.rs` is a "Not available yet" placeholder until Part 2, so the sidebar item, `Ctrl+2`, and the status bar's Discord text lead somewhere |
+| `src/gui/pages/stdout.rs`, `pages/discord.rs` | The two pages. `DiscordPage` edits `settings.discord` and emits `DiscordSettingsChanged` (workspace rebuilds the preview and saves) and `DiscordPageRequest` (Connect, Disconnect, Update presence, open the placeholder list) |
+| `src/gui/pages/discord_cards.rs` | Discord page Account card and action footer |
+| `src/gui/pages/discord_model.rs` | GPUI-free Discord page logic: Application ID check, account texts, lengths line, timestamp labels, custom date parsing, footer text, button availability |
 | `src/gui/pages/stdout_model.rs` | GPUI-free Stdout page logic: tab index, placeholder counts, unknown alert, filter |
 | `src/gui/widgets/placeholder_chip.rs` | `{key}` + value chip |
 | `src/gui/theme.rs` | Tokens from [design-tokens.md](design-tokens.md) |

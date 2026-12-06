@@ -88,7 +88,7 @@ pub fn sidebar(
         .child(character_card(state, on_open_stdout, cx))
 }
 
-fn discord_badge(discord: &DiscordStatus, cx: &App) -> (&'static str, Hsla, Hsla) {
+pub fn discord_badge(discord: &DiscordStatus, cx: &App) -> (&'static str, Hsla, Hsla) {
     let colors = AppColors::global(cx);
     let label = discord.label();
     match discord {

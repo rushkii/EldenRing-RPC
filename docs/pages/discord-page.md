@@ -1,8 +1,8 @@
 # Discord Page
 
-Status: **not implemented** (Part 2). Until then the page shows a "Rich Presence is not available yet" card (`src/gui/pages/discord.rs`); the sidebar item, `Ctrl+2`, and the status bar's Discord text all open it.
+Status: **Part A implemented**: header switch, Application, Text, Timestamp and Account cards, and the action footer (`src/gui/pages/discord.rs`, `discord_cards.rs`, `discord_model.rs`). Part B adds the Large/Small image, Button and Preview cards. The avatar image is not fetched yet; the Account card shows the initial letter.
 
-Already built: **detection only**. Every 10 s (off the UI thread) `discord::detect::running_discord_pipe` lists the named-pipe namespace and looks for `discord-ipc-0` … `-9`. Listing never connects to the pipe, so Discord sees nothing. Found → badge "Running" (`success`) and "Discord · Running" in the status bar; not found → "Offline". "Connected" needs the handshake with an Application ID and arrives with the IPC client in Part 2.
+Detection: every 10 s (off the UI thread) `discord::detect::running_discord_pipe` lists the named-pipe namespace and looks for `discord-ipc-0` … `-9`. Listing never connects to the pipe, so Discord sees nothing. Found → "Running"; not found → "Offline". "Connected" needs the handshake with an Application ID.
 
 Discord Rich Presence driven by the save. The field set follows CustomRP (<https://www.customrp.xyz/>); the difference is that every text field accepts the Stdout `{placeholders}` and is re-resolved on each save change.
 
@@ -46,6 +46,7 @@ The card shows avatar (from `cdn.discordapp.com/avatars/{id}/{avatar}.png`, cach
 | Status | Chip | Card text |
 |---|---|---|
 | Offline | "Offline" (neutral) | "Discord isn't running. Start the Discord desktop app. We retry every 10 s." |
+| Running | "Running" (`success`) | "Discord is running. Enter your Application ID and press Connect." |
 | Connecting | "Connecting" (`warning`) | "Handshake on discord-ipc-N" with a spinner instead of the avatar |
 | Connected | "Connected" (`success`) | name, @username, "Detected from the running Discord client over its local IPC pipe." |
 | Error | "Error" (`destructive`, card border `destructive` at 40%) | Mapped close code, e.g. 4000 "Application ID rejected. Check the ID in the Discord Developer Portal, then press Connect." |
@@ -58,7 +59,7 @@ All fields persist in settings. "{ph}" means the field accepts placeholders.
 
 | Section | Field | Payload key | Notes |
 |---|---|---|---|
-| Application | Application ID | handshake `client_id` | Digits only; ✓ when Discord accepted it. The user's own app; image keys come from its Rich Presence assets. |
+| Application | Application ID | handshake `client_id` | 17–20 digits (otherwise a destructive border, the hint "An Application ID is 17 to 20 digits." and Connect stays disabled); ✓ when Discord accepted it. The user's own app; image keys come from its Rich Presence assets. |
 | | Type | `activity.type` | Playing (0), Listening (2), Watching (3), Competing (5). |
 | | Status shows | `activity.status_display_type` | Name (0), State (1), Details (2): what appears in the member list. |
 | Text | Details {ph} | `details` | Resolved length 2–128. |
@@ -89,7 +90,7 @@ Resolution rules for `{ph}` fields are the Stdout ones: unknown keys stay litera
 | Custom timestamp | Start picker | End picker (optional; shows "left") |
 | None | omitted | omitted |
 
-"Character playtime (save)" is the default and the one option CustomRP does not have. Start/End pickers are enabled only for Custom.
+"Character playtime (save)" is the default and the one option CustomRP does not have. Start/End pickers are enabled only for Custom. They are text inputs in `YYYY-MM-DD HH:MM` local time; with Custom selected, an empty or unparsable Start gets a destructive border and the hint "Custom needs a Start like 2026-12-05 21:00; without it no timestamp is sent." (an unparsable End gets the border only).
 
 ## Preview card
 
@@ -100,8 +101,8 @@ Approximates how the presence looks in a Discord profile, using resolved values:
 | Control | Enabled when | Does |
 |---|---|---|
 | Connect | not connected | Starts the IPC client with the Application ID. |
-| Disconnect | connected | Clears the activity, closes the pipe. |
-| Update on save change (header switch, default on) | always | When on, every save change rebuilds and sends the presence. When off, only "Update presence" sends. |
+| Disconnect | connected or connecting | Clears the activity, closes the pipe. |
+| Update on save change (header switch, default on) | always | When on, every save change rebuilds and sends the presence. When off, only "Update presence" sends; the one exception is the clear sent when no character is active, so the previous character never stays visible. |
 | Update presence (primary, Lucide `send`) | connected | Sends now. Shows "Updated hh:mm:ss" on the left. `Ctrl+Enter`. |
 
 Rate limiting: Discord accepts about 5 activity updates per 20 s. The client keeps the latest pending payload and sends it when the window allows, so bursts of save changes collapse into one update. The footer shows "Queued, sending in 6 s" while waiting.
