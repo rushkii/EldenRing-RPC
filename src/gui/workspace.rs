@@ -8,9 +8,9 @@ use futures::StreamExt as _;
 use gpui_kit::{
     component::{h_flex, v_flex, ActiveTheme},
     gpui::{
-        actions, div, px, App, AppContext as _, Context, Entity, FocusHandle, Focusable,
-        FontWeight, InteractiveElement, IntoElement, KeyBinding, ParentElement, PathPromptOptions,
-        Render, Styled, Subscription, Task, Window,
+        actions, App, AppContext as _, Context, Entity, FocusHandle, Focusable, InteractiveElement,
+        IntoElement, KeyBinding, ParentElement, PathPromptOptions, Render, Styled, Subscription,
+        Task, Window,
     },
 };
 
@@ -18,6 +18,7 @@ use crate::{
     app::{error_entry, format_entry},
     gui::{
         app_state::{AppState, Page},
+        pages::stdout::{StdoutPage, StdoutSettingsChanged},
         save_bar::{SaveBar, SaveBarEvent},
         save_feed::{SaveEvent, SaveFeed},
         save_source::resolve_save_source,
@@ -38,6 +39,7 @@ const KEY_CONTEXT: &str = "Workspace";
 /// its metadata.
 const SAVE_PRESENCE_CHECK_INTERVAL: Duration = Duration::from_secs(2);
 const BROWSE_PROMPT: &str = "Choose ER0000.sl2";
+const SETTINGS_SAVE_DEBOUNCE: Duration = Duration::from_millis(500);
 
 pub fn bind_workspace_keys(cx: &mut App) {
     cx.bind_keys([
@@ -58,6 +60,8 @@ pub struct Workspace {
     state: Entity<AppState>,
     paths: WorkspacePaths,
     save_bar: Entity<SaveBar>,
+    stdout_page: Entity<StdoutPage>,
+    pending_settings_save: Option<Task<()>>,
     feed: Option<SaveFeed>,
     feed_task: Option<Task<()>>,
     stdout_sink: StdoutSink,
@@ -76,7 +80,14 @@ impl Workspace {
         let save_source = resolve_with(&settings, paths.save_root.as_deref());
         let state = cx.new(|_| AppState::new(save_source, settings));
         let save_bar = cx.new(|cx| SaveBar::new(state.clone(), window, cx));
-        let subscriptions = vec![cx.subscribe_in(&save_bar, window, Self::on_save_bar_event)];
+        let stdout_page = cx.new(|cx| StdoutPage::new(state.clone(), window, cx));
+        let subscriptions = vec![
+            cx.subscribe_in(&save_bar, window, Self::on_save_bar_event),
+            cx.subscribe(
+                &stdout_page,
+                |workspace, _, _: &StdoutSettingsChanged, cx| workspace.schedule_settings_save(cx),
+            ),
+        ];
         let presence_task = cx.spawn(async move |workspace, cx| loop {
             cx.background_executor()
                 .timer(SAVE_PRESENCE_CHECK_INTERVAL)
@@ -94,6 +105,8 @@ impl Workspace {
             state,
             paths,
             save_bar,
+            stdout_page,
+            pending_settings_save: None,
             feed: None,
             feed_task: None,
             stdout_sink: StdoutSink::new(),
@@ -177,6 +190,19 @@ impl Workspace {
             state.settings.clone()
         });
         self.persist_settings(&settings);
+    }
+
+    /// Replacing the task drops (cancels) the previous one, so only the last
+    /// edit within the debounce window is written.
+    fn schedule_settings_save(&mut self, cx: &mut Context<Self>) {
+        self.pending_settings_save = Some(cx.spawn(async move |workspace, cx| {
+            cx.background_executor().timer(SETTINGS_SAVE_DEBOUNCE).await;
+            let _ = workspace.update(cx, |workspace, cx| {
+                let settings = workspace.state.read(cx).settings.clone();
+                workspace.persist_settings(&settings);
+                workspace.pending_settings_save = None;
+            });
+        }));
     }
 
     pub fn persist_settings(&self, settings: &GuiSettings) {
@@ -271,28 +297,6 @@ impl Workspace {
         });
         cx.notify();
     }
-
-    fn render_page(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
-        v_flex()
-            .flex_1()
-            .min_h_0()
-            .p(px(24.))
-            .gap(px(4.))
-            .child(
-                div()
-                    .text_size(px(18.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(theme.foreground)
-                    .child("Stdout"),
-            )
-            .child(
-                div()
-                    .text_size(px(12.))
-                    .text_color(theme.muted_foreground)
-                    .child("One entry is printed per save change."),
-            )
-    }
 }
 
 fn resolve_with(
@@ -351,7 +355,9 @@ impl Render for Workspace {
                     .h_full()
                     .child(window_controls_row(window, cx))
                     .child(self.save_bar.clone())
-                    .child(self.render_page(cx))
+                    .child(match state.page {
+                        Page::Stdout => self.stdout_page.clone(),
+                    })
                     .child(status_bar),
             )
     }

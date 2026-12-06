@@ -1,6 +1,6 @@
 # GUI: Overview
 
-Status: **design only** (2026-12-05). No GUI code exists yet; the CLI (`safe-watch`) is unchanged.
+Status: **Part 1 implemented** (shell, save file bar, Stdout page; `cargo run --features gui --bin eldenring-rpc-gui`). Discord (Part 2) is design only. The CLI (`safe-watch`) builds without any GUI code.
 
 The GUI is a native desktop window for EldenRing-RPC. It reuses the existing watcher and parser, shows the active character, lets the user shape the stdout line, and drives Discord Rich Presence from the save.
 

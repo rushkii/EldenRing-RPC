@@ -42,7 +42,7 @@ Design: [gui/README.md](gui/README.md). Status: **in progress** (Part 1: shell, 
 - [x] Window shell (sidebar, custom window controls, status bar)
 - [x] Save file bar on top of `save_locator` (profile picker, manual path, states)
 - [x] Settings file (`%APPDATA%\eldenring-rpc\settings.json`, see `rules.md` §1.5)
-- [ ] Stdout page
+- [x] Stdout page
 - [ ] Discord IPC client + Discord page
 
 ## Next (separate projects)

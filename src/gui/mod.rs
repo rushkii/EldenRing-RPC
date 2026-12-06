@@ -1,5 +1,6 @@
 pub mod app_state;
 pub mod cli_line;
+pub mod pages;
 pub mod save_bar;
 pub mod save_feed;
 pub mod save_source;
