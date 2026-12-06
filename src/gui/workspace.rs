@@ -33,7 +33,10 @@ use crate::{
         save_bar::{SaveBar, SaveBarEvent},
         save_feed::{SaveEvent, SaveFeed},
         save_presence::PresenceCheck,
-        save_source::resolve_save_source,
+        save_source::{
+            moved_to_another_profile, profile_choice, resolve_save_source, ProfileChoice,
+            SaveSource,
+        },
         settings::{save_settings, GuiSettings},
         sidebar::sidebar,
         status_bar::status_bar,
@@ -44,7 +47,7 @@ use crate::{
         window_visibility::{hide_window, show_window},
     },
     output::OutputMode,
-    save_locator::{detect_saves_in, LocateError},
+    save_locator::{detect_saves_in, masked_path, LocateError},
     temp_copy::check_watchable,
 };
 
@@ -192,9 +195,23 @@ impl Workspace {
                 }
                 None => false,
             };
+            let Ok((settings, save_root)) = workspace.update(cx, |workspace, cx| {
+                workspace.check_save_presence(checked_path.as_deref(), file_exists, cx);
+                (
+                    workspace.state.read(cx).settings.clone(),
+                    workspace.paths.save_root.clone(),
+                )
+            }) else {
+                break;
+            };
+            // Detection reads folder metadata, which must not stall the UI thread either.
+            let fresh_source = cx
+                .background_executor()
+                .spawn(async move { resolve_with(&settings, save_root.as_deref()) })
+                .await;
             if workspace
                 .update(cx, |workspace, cx| {
-                    workspace.check_save_presence(checked_path.as_deref(), file_exists, cx)
+                    workspace.follow_active_profile(fresh_source, cx)
                 })
                 .is_err()
             {
@@ -507,7 +524,10 @@ impl Workspace {
     }
 
     fn detect_again(&mut self, _: &DetectSave, _: &mut Window, cx: &mut Context<Self>) {
-        self.edit_settings(cx, |settings| settings.manual_save_path = None);
+        self.edit_settings(cx, |settings| {
+            settings.manual_save_path = None;
+            settings.selected_profile = None;
+        });
         self.resolve_and_restart(true, cx);
     }
 
@@ -517,18 +537,20 @@ impl Workspace {
     }
 
     fn select_profile(&mut self, index: usize, cx: &mut Context<Self>) {
-        let profile_path = match &self.state.read(cx).save_source {
-            crate::gui::save_source::SaveSource::SeveralProfiles { profiles, .. } => {
-                profiles.get(index).cloned()
-            }
+        let choice = match &self.state.read(cx).save_source {
+            SaveSource::SeveralProfiles { profiles, .. } => profile_choice(profiles, index),
             _ => None,
         };
-        if let Some(profile_path) = profile_path {
-            self.edit_settings(cx, |settings| {
-                settings.selected_profile = Some(profile_path)
-            });
-            self.resolve_and_restart(false, cx);
-        }
+        let Some(choice) = choice else {
+            return;
+        };
+        self.edit_settings(cx, |settings| {
+            settings.selected_profile = match choice {
+                ProfileChoice::FollowActive => None,
+                ProfileChoice::Pin(profile_path) => Some(profile_path),
+            }
+        });
+        self.resolve_and_restart(false, cx);
     }
 
     fn edit_settings(&mut self, cx: &mut Context<Self>, edit: impl FnOnce(&mut GuiSettings)) {
@@ -575,6 +597,27 @@ impl Workspace {
     fn resolve_and_restart(&mut self, force_restart: bool, cx: &mut Context<Self>) {
         let settings = self.state.read(cx).settings.clone();
         let save_source = resolve_with(&settings, self.paths.save_root.as_deref());
+        self.apply_save_source(save_source, force_restart, cx);
+    }
+
+    /// Switches to the profile the player is on now; a pinned profile or a
+    /// manual save stays.
+    fn follow_active_profile(&mut self, fresh_source: SaveSource, cx: &mut Context<Self>) {
+        if !moved_to_another_profile(&self.state.read(cx).save_source, &fresh_source) {
+            return;
+        }
+        if let Some(path) = fresh_source.watched_path() {
+            eprintln!("switching to the active profile {}", masked_path(path));
+        }
+        self.apply_save_source(fresh_source, false, cx);
+    }
+
+    fn apply_save_source(
+        &mut self,
+        save_source: SaveSource,
+        force_restart: bool,
+        cx: &mut Context<Self>,
+    ) {
         let file_changed = self.state.update(cx, |state, cx| {
             let file_changed = state.switch_source(save_source);
             cx.notify();
@@ -687,10 +730,7 @@ fn should_send_presence(send: PresenceSend) -> bool {
     send.session_open && (send.requested || clears_a_shown_presence)
 }
 
-fn resolve_with(
-    settings: &GuiSettings,
-    save_root: Option<&Path>,
-) -> crate::gui::save_source::SaveSource {
+fn resolve_with(settings: &GuiSettings, save_root: Option<&Path>) -> SaveSource {
     let detection = match save_root {
         Some(save_root) => detect_saves_in(save_root),
         None => Err(LocateError::AppDataNotSet),

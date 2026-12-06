@@ -32,10 +32,10 @@ fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
             let profile_count = detected.profiles().len();
             if profile_count > 1 {
                 eprintln!(
-                    "warning: {profile_count} Steam profiles have a save; using the most recently written one (pass a path to choose another)"
+                    "warning: {profile_count} Steam profiles have a save; using the most recently active one (pass a path to choose another)"
                 );
             }
-            detected.newest().save_path.clone()
+            detected.most_active().save_path.clone()
         }
     };
     let temp_root = env::temp_dir();
