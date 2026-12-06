@@ -52,6 +52,14 @@ cargo run -- --output pretty-json "D:\path\to\ER0000.sl2"
 
 Flags, placeholders, and the JSON shape: [workflow.md](workflow.md#9-output-exists); `cargo run -- --help` prints usage. Bad arguments exit with code 2.
 
+### GUI
+
+```powershell
+cargo run --features gui --bin eldenring-rpc-gui
+```
+
+The GUI is behind the `gui` feature, so plain `cargo build` / `cargo run` still build only the CLI. It finds the save the same way, prints the same entries to stdout (pipe it like the CLI), and stores its settings in `%APPDATA%\eldenring-rpc\settings.json`. Design and status: [gui/README.md](gui/README.md).
+
 ## Core principle
 
 **The original save is only ever read.** See [rules.md](rules.md#1-save-file-safety-mandatory-no-exceptions).
