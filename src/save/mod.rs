@@ -6,6 +6,8 @@ pub mod slot;
 pub mod summary;
 #[cfg(test)]
 pub(crate) mod test_fixture;
+#[cfg(test)]
+pub(crate) mod test_slot;
 pub mod types;
 
 use bnd4::{
