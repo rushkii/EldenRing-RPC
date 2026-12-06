@@ -1,6 +1,6 @@
 # GUI: Overview
 
-Status: **Parts 1 and 2 implemented** (shell, save file bar, Stdout page, Settings page, Discord Rich Presence page with its IPC client, close to tray; `cargo run --features gui --bin eldenring-rpc-gui`). The CLI (`safe-watch`) builds without any GUI code.
+Status: **Parts 1 and 2 implemented** (shell, save file bar, Stdout page, Settings page, Discord Rich Presence page with its IPC client, close to tray; `cargo run --features gui --bin eldenring-rpc-gui`). The CLI (`elden-watch`) builds without any GUI code.
 
 The GUI is a native desktop window for EldenRing-RPC. It reuses the existing watcher and parser, shows the active character, lets the user shape the stdout line, and drives Discord Rich Presence from the save.
 

@@ -104,10 +104,10 @@ mod tests {
 
     #[test]
     fn nonexistent_paths_are_compared_as_given() {
-        let parent = Path::new("no-such-root-for-safe-watch/save-folder");
+        let parent = Path::new("no-such-root-for-elden-watch/save-folder");
         assert!(is_inside(&temp_copy_dir(parent), parent));
         assert!(!is_inside(
-            Path::new("no-such-root-for-safe-watch/other"),
+            Path::new("no-such-root-for-elden-watch/other"),
             parent
         ));
     }

@@ -1,6 +1,6 @@
 use std::{env, error::Error, io, process};
 
-use safe_watch::{
+use elden_watch::{
     app::{self, HandleOutcome},
     cli::{self, CliCommand},
     output::text::DEFAULT_TEXT_TEMPLATE,

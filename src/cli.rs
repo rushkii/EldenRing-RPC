@@ -15,7 +15,7 @@ pub enum CliCommand {
     Help,
 }
 
-pub const USAGE: &str = "Usage: safe-watch [--output text|json|pretty-json] [--format \"<template>\"] [<save path>]
+pub const USAGE: &str = "Usage: elden-watch [--output text|json|pretty-json] [--format \"<template>\"] [<save path>]
 
 Watches an Elden Ring ER0000.sl2 save (read-only) and prints one entry per change.
 
@@ -83,7 +83,7 @@ mod tests {
 
     #[test]
     fn defaults() {
-        let options = parse(&["safe-watch"]).unwrap();
+        let options = parse(&["elden-watch"]).unwrap();
         assert_eq!(options.output_mode, OutputMode::Text);
         assert_eq!(options.save_path, None);
         assert_eq!(options.text_template, None);
@@ -91,49 +91,49 @@ mod tests {
 
     #[test]
     fn json_output_with_path() {
-        let options = parse(&["safe-watch", "--output", "json", "C:/x.sl2"]).unwrap();
+        let options = parse(&["elden-watch", "--output", "json", "C:/x.sl2"]).unwrap();
         assert_eq!(options.output_mode, OutputMode::Json);
         assert_eq!(options.save_path, Some(PathBuf::from("C:/x.sl2")));
     }
 
     #[test]
     fn pretty_json_output() {
-        let options = parse(&["safe-watch", "--output", "pretty-json"]).unwrap();
+        let options = parse(&["elden-watch", "--output", "pretty-json"]).unwrap();
         assert_eq!(options.output_mode, OutputMode::PrettyJson);
     }
 
     #[test]
     fn format_template() {
-        let options = parse(&["safe-watch", "--format", "{name}"]).unwrap();
+        let options = parse(&["elden-watch", "--format", "{name}"]).unwrap();
         assert_eq!(options.text_template.as_deref(), Some("{name}"));
     }
 
     #[test]
     fn invalid_output_mode_is_error() {
-        let message = parse(&["safe-watch", "--output", "xml"]).unwrap_err();
+        let message = parse(&["elden-watch", "--output", "xml"]).unwrap_err();
         assert!(message.contains("pretty-json"));
     }
 
     #[test]
     fn missing_flag_values_are_errors() {
-        assert!(parse(&["safe-watch", "--output"]).is_err());
-        assert!(parse(&["safe-watch", "--format"]).is_err());
+        assert!(parse(&["elden-watch", "--output"]).is_err());
+        assert!(parse(&["elden-watch", "--format"]).is_err());
     }
 
     #[test]
     fn unknown_flag_is_error() {
-        assert!(parse(&["safe-watch", "--bogus"]).is_err());
+        assert!(parse(&["elden-watch", "--bogus"]).is_err());
     }
 
     #[test]
     fn help_flags() {
         assert_eq!(
-            parse_command(&["safe-watch", "--help"]),
+            parse_command(&["elden-watch", "--help"]),
             Ok(CliCommand::Help)
         );
-        assert_eq!(parse_command(&["safe-watch", "-h"]), Ok(CliCommand::Help));
+        assert_eq!(parse_command(&["elden-watch", "-h"]), Ok(CliCommand::Help));
         assert_eq!(
-            parse_command(&["safe-watch", "--output", "json", "-h"]),
+            parse_command(&["elden-watch", "--output", "json", "-h"]),
             Ok(CliCommand::Help)
         );
     }

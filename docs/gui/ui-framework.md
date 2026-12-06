@@ -72,7 +72,7 @@ Keep the CLI and the GUI as two binaries over one library, so the CLI stays depe
 
 ```
 src/lib.rs          shared: snapshot, watcher, temp_copy, save/, output/, active_slot
-src/main.rs         CLI binary (safe-watch), unchanged
+src/main.rs         CLI binary (elden-watch), unchanged
 src/bin/gui.rs      GUI binary, wiring only
 src/gui/            GUI modules (see architecture.md)
 ```

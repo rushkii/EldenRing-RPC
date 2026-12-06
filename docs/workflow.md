@@ -1,6 +1,6 @@
 # Program Workflow
 
-What happens while `safe-watch` runs. Parts that **exist** and parts that are **planned** are marked. Everything in the diagram exists as of Phase 1.
+What happens while `elden-watch` runs. Parts that **exist** and parts that are **planned** are marked. Everything in the diagram exists as of Phase 1.
 
 ## Overview
 
@@ -106,8 +106,8 @@ The result is remembered as the previously detected slot for the next change.
 CLI:
 
 ```
-safe-watch [--output text|json|pretty-json] [--format "<template>"] [<save path>]
-safe-watch --help
+elden-watch [--output text|json|pretty-json] [--format "<template>"] [<save path>]
+elden-watch --help
 ```
 
 | Argument | Meaning |
@@ -175,7 +175,7 @@ One line per change, no embedded newlines. Shape (abbreviated, real values from 
 
 | Module | Responsibility |
 |---|---|
-| `src/lib.rs` | Library crate `safe_watch`: declares the shared modules below, used by the CLI binary and the GUI |
+| `src/lib.rs` | Library crate `elden_watch`: declares the shared modules below, used by the CLI binary and the GUI |
 | `src/main.rs` | CLI binary: parses CLI args, resolves the save path, wires library modules together |
 | `src/cli.rs` | `parse_args`: `--output`, `--format`, `--help`/`-h`, positional save path; `USAGE` text |
 | `src/config.rs` | Save folder and file names, timing constants, temp dir name |
