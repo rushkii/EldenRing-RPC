@@ -50,9 +50,10 @@ impl fmt::Display for IpcError {
             IpcError::TooLarge(length) => write!(formatter, "frame of {length} bytes is too large"),
             IpcError::UnknownOpcode(opcode) => write!(formatter, "unknown opcode {opcode}"),
             IpcError::Malformed(reason) => write!(formatter, "malformed message: {reason}"),
-            IpcError::Closed { code, message } => {
-                write_coded(formatter, "Discord closed the connection", *code, message)
-            }
+            IpcError::Closed { code, message } => match code.and_then(close_code_message) {
+                Some(known) => write!(formatter, "{known}"),
+                None => write_coded(formatter, "Discord closed the connection", *code, message),
+            },
             IpcError::Rejected { code, message } => {
                 write_coded(formatter, "Discord rejected the request", *code, message)
             }
@@ -66,9 +67,6 @@ fn write_coded(
     code: Option<u32>,
     message: &str,
 ) -> fmt::Result {
-    if let Some(known) = code.and_then(close_code_message) {
-        return write!(formatter, "{known}");
-    }
     write!(formatter, "{prefix}")?;
     if let Some(code) = code {
         write!(formatter, " ({code})")?;
@@ -302,6 +300,23 @@ mod tests {
             .unwrap()
             .starts_with("Application ID rejected"));
         assert_eq!(close_code_message(4999), None);
+    }
+
+    #[test]
+    fn close_code_text_applies_to_closed_only() {
+        let rejected = IpcError::Rejected {
+            code: Some(4000),
+            message: "Invalid payload".into(),
+        };
+        let shown = rejected.to_string();
+        assert!(shown.contains("Invalid payload"));
+        assert!(!shown.contains("Application ID rejected"));
+
+        let closed = IpcError::Closed {
+            code: Some(4000),
+            message: "x".into(),
+        };
+        assert!(closed.to_string().contains("Application ID rejected"));
     }
 
     #[test]
