@@ -128,12 +128,19 @@ pub struct ActionAvailability {
 
 impl ActionAvailability {
     /// `session_open` and not the status decides sending: a rejected update
-    /// turns the status to Error while the session stays usable.
-    pub fn new(status: &DiscordStatus, session_open: bool, application_id_valid: bool) -> Self {
+    /// turns the status to Error while the session stays usable. A wanted
+    /// connection may be retrying in the background, so Disconnect stays
+    /// available to stop it; Connect does too, to apply an edited ID.
+    pub fn new(
+        status: &DiscordStatus,
+        session_open: bool,
+        connection_wanted: bool,
+        application_id_valid: bool,
+    ) -> Self {
         let connecting = matches!(status, DiscordStatus::Connecting { .. });
         Self {
             connect: !session_open && !connecting && application_id_valid,
-            disconnect: session_open || connecting,
+            disconnect: session_open || connecting || connection_wanted,
             update: session_open,
         }
     }
@@ -287,11 +294,12 @@ mod tests {
     #[test]
     fn connect_needs_a_valid_id_and_no_session() {
         let running = DiscordStatus::Running { pipe: 0 };
-        assert!(ActionAvailability::new(&running, false, true).connect);
-        assert!(!ActionAvailability::new(&running, false, false).connect);
-        assert!(!ActionAvailability::new(&running, true, true).connect);
+        assert!(ActionAvailability::new(&running, false, false, true).connect);
+        assert!(!ActionAvailability::new(&running, false, false, false).connect);
+        assert!(!ActionAvailability::new(&running, true, true, true).connect);
         assert!(
-            !ActionAvailability::new(&DiscordStatus::Connecting { pipe: 0 }, false, true).connect
+            !ActionAvailability::new(&DiscordStatus::Connecting { pipe: 0 }, false, true, true)
+                .connect
         );
     }
 
@@ -301,9 +309,30 @@ mod tests {
             code: Some(4000),
             message: "rejected".to_string(),
         };
-        let availability = ActionAvailability::new(&error, true, true);
+        let availability = ActionAvailability::new(&error, true, true, true);
         assert!(availability.update);
         assert!(availability.disconnect);
         assert!(!availability.connect);
+    }
+
+    #[test]
+    fn a_wanted_connection_can_be_stopped_while_it_retries() {
+        for status in [
+            DiscordStatus::Offline,
+            DiscordStatus::Running { pipe: 0 },
+            DiscordStatus::Error {
+                code: None,
+                message: "lost".to_string(),
+            },
+        ] {
+            let retrying = ActionAvailability::new(&status, false, true, true);
+            assert!(retrying.disconnect);
+            assert!(!retrying.update);
+            // Connect stays available so an edited Application ID can be applied.
+            assert!(retrying.connect);
+
+            let idle = ActionAvailability::new(&status, false, false, true);
+            assert!(!idle.disconnect);
+        }
     }
 }

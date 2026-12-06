@@ -100,9 +100,9 @@ Approximates how the presence looks in a Discord profile, using resolved values:
 
 | Control | Enabled when | Does |
 |---|---|---|
-| Connect | not connected | Starts the IPC client with the Application ID. |
-| Disconnect | connected or connecting | Clears the activity, closes the pipe. |
-| Update on save change (header switch, default on) | always | When on, every save change rebuilds and sends the presence. When off, only "Update presence" sends; the one exception is the clear sent when no character is active, so the previous character never stays visible. |
+| Connect | not connected or connecting, and a valid Application ID (stays enabled while a retry is pending, to apply an edited ID) | Starts the IPC client with the Application ID. |
+| Disconnect | connected, connecting, or a connection wanted (Connect pressed, client retrying in the background) | Clears the activity, closes the pipe, stops retrying. |
+| Update on save change (header switch, default on) | always | When on, every save change rebuilds and sends the presence. When off, only "Update presence" sends; the one exception is the clear sent once when the active character goes away (a shown presence becomes none), so the previous character never stays visible. |
 | Update presence (primary, Lucide `send`) | connected | Sends now. Shows "Updated hh:mm:ss" on the left. `Ctrl+Enter`. |
 
 Rate limiting: Discord accepts about 5 activity updates per 20 s. The client keeps the latest pending payload and sends it when the window allows, so bursts of save changes collapse into one update. The footer shows "Queued, sending in 6 s" while waiting.

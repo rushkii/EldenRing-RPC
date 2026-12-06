@@ -34,6 +34,9 @@ pub struct AppState {
     pub presence_updated_at: Option<SystemTime>,
     pub presence_queued_for: Option<Duration>,
     pub connected_at: Option<SystemTime>,
+    /// Set by Connect (auto or user), cleared by Disconnect: whether a lost
+    /// connection should be retried. The page shows Disconnect while it is set.
+    pub discord_connection_wanted: bool,
     pub app_started_at: SystemTime,
     /// The resolved source a parse failure replaced, restored on the next success.
     source_before_failure: Option<SaveSource>,
@@ -54,6 +57,7 @@ impl AppState {
             presence_updated_at: None,
             presence_queued_for: None,
             connected_at: None,
+            discord_connection_wanted: false,
             app_started_at: SystemTime::now(),
             source_before_failure: None,
         }

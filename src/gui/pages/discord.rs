@@ -454,6 +454,7 @@ impl Render for DiscordPage {
         let availability = ActionAvailability::new(
             &state.discord,
             connected,
+            state.discord_connection_wanted,
             is_valid_application_id(&state.settings.discord.application_id),
         );
         let discord = state.discord.clone();

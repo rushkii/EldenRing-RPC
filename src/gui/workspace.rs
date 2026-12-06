@@ -99,9 +99,9 @@ pub struct Workspace {
     feed_task: Option<Task<()>>,
     stdout_sink: StdoutSink,
     discord_client: DiscordClient,
-    /// Set by Connect (auto or user), cleared by Disconnect: whether a lost
-    /// connection should be retried.
-    discord_connection_wanted: bool,
+    /// Whether the last activity handed to the client was a presence rather
+    /// than a clear, so a missing character clears Discord only once.
+    last_sent_activity_was_some: bool,
     /// Gates sending instead of the status, which turns Error on a rejected
     /// send while the session stays open.
     discord_session: Option<OpenSession>,
@@ -243,7 +243,7 @@ impl Workspace {
             feed_task: None,
             stdout_sink: StdoutSink::new(),
             discord_client,
-            discord_connection_wanted: false,
+            last_sent_activity_was_some: false,
             discord_session: None,
             focus_handle,
             _presence_task: presence_task,
@@ -291,7 +291,7 @@ impl Workspace {
             state.discord = discord;
             cx.notify();
         });
-        if lost_live_connection && self.discord_connection_wanted {
+        if lost_live_connection && self.state.read(cx).discord_connection_wanted {
             // The idle session cannot notice Discord quitting; a fresh Connect
             // drops it and makes the client retry on its own.
             self.connect_discord_if_configured(cx);
@@ -310,19 +310,32 @@ impl Workspace {
         if application_id.trim().is_empty() {
             return;
         }
-        self.discord_connection_wanted = true;
+        self.set_discord_connection_wanted(true, cx);
         self.discord_client
             .send(ClientCommand::Connect { application_id });
     }
 
-    fn disconnect_discord(&mut self, _: &DisconnectDiscord, _: &mut Window, _: &mut Context<Self>) {
-        self.end_discord_connection();
+    fn disconnect_discord(
+        &mut self,
+        _: &DisconnectDiscord,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.end_discord_connection(cx);
     }
 
-    fn end_discord_connection(&mut self) {
-        self.discord_connection_wanted = false;
+    fn end_discord_connection(&mut self, cx: &mut Context<Self>) {
+        self.set_discord_connection_wanted(false, cx);
         self.discord_session = None;
+        self.last_sent_activity_was_some = false;
         self.discord_client.send(ClientCommand::Disconnect);
+    }
+
+    fn set_discord_connection_wanted(&mut self, wanted: bool, cx: &mut Context<Self>) {
+        self.state.update(cx, |state, cx| {
+            state.discord_connection_wanted = wanted;
+            cx.notify();
+        });
     }
 
     fn update_presence(&mut self, _: &UpdatePresence, _: &mut Window, cx: &mut Context<Self>) {
@@ -336,7 +349,7 @@ impl Workspace {
     ) {
         match request {
             DiscordPageRequest::Connect => self.connect_discord_if_configured(cx),
-            DiscordPageRequest::Disconnect => self.end_discord_connection(),
+            DiscordPageRequest::Disconnect => self.end_discord_connection(cx),
             DiscordPageRequest::UpdatePresence => self.rebuild_presence(true, cx),
             DiscordPageRequest::OpenPlaceholderList => self.show_page(Page::Stdout, cx),
         }
@@ -360,7 +373,13 @@ impl Workspace {
             state.set_presence(presence);
             cx.notify();
         });
-        if should_send_presence(send, activity.is_none(), self.discord_session.is_some()) {
+        if should_send_presence(PresenceSend {
+            requested: send,
+            activity_is_none: activity.is_none(),
+            last_sent_was_some: self.last_sent_activity_was_some,
+            session_open: self.discord_session.is_some(),
+        }) {
+            self.last_sent_activity_was_some = activity.is_some();
             self.discord_client
                 .send(ClientCommand::SetActivity(activity));
         }
@@ -371,6 +390,7 @@ impl Workspace {
         let just_connected = matches!(event, ClientEvent::Connected { .. });
         match &event {
             ClientEvent::Connected { user, pipe, .. } => {
+                self.last_sent_activity_was_some = false;
                 self.discord_session = Some(OpenSession {
                     user: user.clone(),
                     pipe: *pipe,
@@ -379,6 +399,7 @@ impl Workspace {
             // A new attempt replaces (closes) any earlier session.
             ClientEvent::Connecting { .. } | ClientEvent::Disconnected => {
                 self.discord_session = None;
+                self.last_sent_activity_was_some = false;
             }
             ClientEvent::Updated { .. }
             | ClientEvent::Queued { .. }
@@ -621,10 +642,21 @@ impl Workspace {
     }
 }
 
+/// What decides whether a rebuilt presence goes to Discord.
+#[derive(Clone, Copy)]
+struct PresenceSend {
+    requested: bool,
+    activity_is_none: bool,
+    last_sent_was_some: bool,
+    session_open: bool,
+}
+
 /// A presence left over from a character that is gone would be wrong, so the
-/// clear goes out even when save changes are not sent.
-fn should_send_presence(send_requested: bool, activity_is_none: bool, session_open: bool) -> bool {
-    session_open && (send_requested || activity_is_none)
+/// clear goes out even when save changes are not sent; but only once, since
+/// every send counts against Discord's 5 per 20 s.
+fn should_send_presence(send: PresenceSend) -> bool {
+    let clears_a_shown_presence = send.activity_is_none && send.last_sent_was_some;
+    send.session_open && (send.requested || clears_a_shown_presence)
 }
 
 fn resolve_with(
@@ -699,19 +731,41 @@ impl Render for Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::should_send_presence;
+    use super::{should_send_presence, PresenceSend};
 
-    #[test]
-    fn sends_a_requested_presence_only_over_an_open_session() {
-        assert!(should_send_presence(true, false, true));
-        assert!(!should_send_presence(true, false, false));
-        assert!(!should_send_presence(false, false, true));
+    fn send(requested: bool, activity_is_none: bool, last_sent_was_some: bool) -> PresenceSend {
+        PresenceSend {
+            requested,
+            activity_is_none,
+            last_sent_was_some,
+            session_open: true,
+        }
     }
 
     #[test]
-    fn a_clear_goes_out_even_when_save_changes_do_not_send() {
-        assert!(should_send_presence(false, true, true));
-        assert!(should_send_presence(true, true, true));
-        assert!(!should_send_presence(false, true, false));
+    fn sends_a_requested_presence_only_over_an_open_session() {
+        assert!(should_send_presence(send(true, false, false)));
+        assert!(should_send_presence(send(true, false, true)));
+        assert!(!should_send_presence(PresenceSend {
+            session_open: false,
+            ..send(true, false, false)
+        }));
+        assert!(!should_send_presence(send(false, false, true)));
+    }
+
+    #[test]
+    fn the_clear_goes_out_once_when_the_character_goes_away() {
+        assert!(should_send_presence(send(false, true, true)));
+        assert!(!should_send_presence(send(false, true, false)));
+        assert!(!should_send_presence(PresenceSend {
+            session_open: false,
+            ..send(false, true, true)
+        }));
+    }
+
+    #[test]
+    fn an_explicit_update_still_sends_the_clear() {
+        assert!(should_send_presence(send(true, true, false)));
+        assert!(should_send_presence(send(true, true, true)));
     }
 }
