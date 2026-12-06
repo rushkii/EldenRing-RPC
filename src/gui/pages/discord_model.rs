@@ -3,12 +3,13 @@
 use std::time::{Duration, SystemTime};
 
 use chrono::{Local, NaiveDateTime, TimeZone as _};
+use serde_json::Value;
 
 use crate::{
     discord::{
-        activity::ResolvedLengths,
+        activity::{BuiltActivity, ResolvedLengths},
         ipc::DiscordUser,
-        settings::{ActivityType, StatusDisplay, TimestampMode},
+        settings::{ActivityType, DiscordSettings, StatusDisplay, TimestampMode},
     },
     gui::discord_status::DiscordStatus,
 };
@@ -144,6 +145,96 @@ impl ActionAvailability {
             update: session_open,
         }
     }
+}
+
+/// What the Preview card shows, read from the built activity.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PreviewLines {
+    pub type_label: &'static str,
+    pub large_image: Option<String>,
+    pub small_image: Option<String>,
+    pub details: Option<String>,
+    pub state: Option<String>,
+    pub counter: Option<String>,
+    pub buttons: Vec<String>,
+    pub hover_texts: Vec<String>,
+}
+
+/// Uses only the resolved values in `built.activity`, so the preview shows
+/// exactly what is sent; templates are never resolved again here.
+pub fn preview_lines(
+    built: &BuiltActivity,
+    settings: &DiscordSettings,
+    now_ms: i64,
+) -> PreviewLines {
+    let activity = built.activity.as_ref();
+    let text_at = |pointer: &str| {
+        activity
+            .and_then(|activity| activity.pointer(pointer))
+            .and_then(Value::as_str)
+            .map(str::to_string)
+    };
+    let hover_texts = [
+        ("Large image", "/assets/large_text"),
+        ("Small image", "/assets/small_text"),
+    ]
+    .into_iter()
+    .filter_map(|(label, pointer)| text_at(pointer).map(|text| format!("{label}: {text}")))
+    .collect();
+    let buttons = activity
+        .and_then(|activity| activity.get("buttons"))
+        .and_then(Value::as_array)
+        .map(|buttons| {
+            buttons
+                .iter()
+                .filter_map(|button| button.get("label").and_then(Value::as_str))
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    PreviewLines {
+        type_label: upper_case_type_label(settings.activity_type),
+        large_image: text_at("/assets/large_image"),
+        small_image: text_at("/assets/small_image"),
+        details: text_at("/details"),
+        state: text_at("/state"),
+        counter: activity
+            .and_then(|activity| activity.get("timestamps"))
+            .and_then(|timestamps| counter_text(timestamps, now_ms)),
+        buttons,
+        hover_texts,
+    }
+}
+
+fn upper_case_type_label(activity_type: ActivityType) -> &'static str {
+    match activity_type {
+        ActivityType::Playing => "PLAYING",
+        ActivityType::Listening => "LISTENING TO",
+        ActivityType::Watching => "WATCHING",
+        ActivityType::Competing => "COMPETING IN",
+    }
+}
+
+/// An end makes Discord count down, otherwise it counts up from the start.
+fn counter_text(timestamps: &Value, now_ms: i64) -> Option<String> {
+    if let Some(end) = timestamps.get("end").and_then(Value::as_i64) {
+        let left = whole_seconds_between(now_ms, end);
+        let (hours, minutes, seconds) = (left / 3600, left / 60 % 60, left % 60);
+        return Some(if hours > 0 {
+            format!("{hours}:{minutes:02}:{seconds:02} left")
+        } else {
+            format!("{minutes:02}:{seconds:02} left")
+        });
+    }
+    let start = timestamps.get("start").and_then(Value::as_i64)?;
+    let elapsed = whole_seconds_between(start, now_ms);
+    let (hours, minutes, seconds) = (elapsed / 3600, elapsed / 60 % 60, elapsed % 60);
+    Some(format!("{hours}:{minutes:02}:{seconds:02} elapsed"))
+}
+
+/// Clamps to zero when `to` is before `from`, and saturates instead of overflowing.
+fn whole_seconds_between(from_ms: i64, to_ms: i64) -> i64 {
+    to_ms.saturating_sub(from_ms).max(0) / 1000
 }
 
 #[cfg(test)]
@@ -334,5 +425,134 @@ mod tests {
             let idle = ActionAvailability::new(&status, false, false, true);
             assert!(!idle.disconnect);
         }
+    }
+
+    fn built(activity: serde_json::Value) -> BuiltActivity {
+        BuiltActivity {
+            activity: Some(activity),
+            ..BuiltActivity::default()
+        }
+    }
+
+    const NOW_MS: i64 = 1_000_000_000_000;
+    const MINUTE_MS: i64 = 60_000;
+    const HOUR_MS: i64 = 60 * MINUTE_MS;
+
+    #[test]
+    fn preview_from_built_activity() {
+        let activity = serde_json::json!({
+            "type": 3,
+            "details": "Tarnished · Lv 126",
+            "state": "Runes 76851 · 63h 48m",
+            "timestamps": { "start": NOW_MS - 63 * HOUR_MS - 48 * MINUTE_MS },
+            "assets": {
+                "large_image": "elden_ring",
+                "large_text": "Limgrave",
+                "small_image": "https://example.com/rune.png",
+                "small_text": "Lv 126",
+            },
+            "buttons": [
+                { "label": "Get EldenRing RPC", "url": "https://example.com" },
+                { "label": "Profile", "url": "https://example.com/me" },
+            ],
+        });
+        let settings = DiscordSettings {
+            activity_type: ActivityType::Watching,
+            // Raw templates must never reach the preview.
+            details: "{name}".to_string(),
+            ..DiscordSettings::default()
+        };
+
+        let lines = preview_lines(&built(activity), &settings, NOW_MS);
+
+        assert_eq!(lines.type_label, "WATCHING");
+        assert_eq!(lines.details.as_deref(), Some("Tarnished · Lv 126"));
+        assert_eq!(lines.state.as_deref(), Some("Runes 76851 · 63h 48m"));
+        assert_eq!(lines.counter.as_deref(), Some("63:48:00 elapsed"));
+        assert_eq!(lines.buttons, ["Get EldenRing RPC", "Profile"]);
+        assert_eq!(
+            lines.hover_texts,
+            ["Large image: Limgrave", "Small image: Lv 126"]
+        );
+        assert_eq!(lines.large_image.as_deref(), Some("elden_ring"));
+        assert_eq!(
+            lines.small_image.as_deref(),
+            Some("https://example.com/rune.png")
+        );
+    }
+
+    #[test]
+    fn preview_type_labels_are_upper_case() {
+        let expected = [
+            (ActivityType::Playing, "PLAYING"),
+            (ActivityType::Listening, "LISTENING TO"),
+            (ActivityType::Watching, "WATCHING"),
+            (ActivityType::Competing, "COMPETING IN"),
+        ];
+        for (activity_type, label) in expected {
+            let settings = DiscordSettings {
+                activity_type,
+                ..DiscordSettings::default()
+            };
+            let lines = preview_lines(&BuiltActivity::default(), &settings, NOW_MS);
+            assert_eq!(lines.type_label, label);
+        }
+    }
+
+    #[test]
+    fn preview_counter_elapsed_and_left() {
+        let settings = DiscordSettings::default();
+        let counter = |timestamps: serde_json::Value| {
+            preview_lines(
+                &built(serde_json::json!({ "timestamps": timestamps })),
+                &settings,
+                NOW_MS,
+            )
+            .counter
+        };
+
+        assert_eq!(
+            counter(serde_json::json!({ "start": NOW_MS - 5 * MINUTE_MS - 7_000 })).as_deref(),
+            Some("0:05:07 elapsed")
+        );
+        assert_eq!(
+            counter(serde_json::json!({ "start": NOW_MS - 10 * MINUTE_MS, "end": NOW_MS + 12 * MINUTE_MS })).as_deref(),
+            Some("12:00 left")
+        );
+        assert_eq!(
+            counter(serde_json::json!({ "start": NOW_MS, "end": NOW_MS + 2 * HOUR_MS + 999 }))
+                .as_deref(),
+            Some("2:00:00 left")
+        );
+        // A start in the future and an end in the past clamp to zero.
+        assert_eq!(
+            counter(serde_json::json!({ "start": NOW_MS + MINUTE_MS })).as_deref(),
+            Some("0:00:00 elapsed")
+        );
+        assert_eq!(
+            counter(serde_json::json!({ "start": NOW_MS - HOUR_MS, "end": NOW_MS - MINUTE_MS }))
+                .as_deref(),
+            Some("00:00 left")
+        );
+        assert!(counter(serde_json::json!({ "start": i64::MIN })).is_some());
+        assert_eq!(counter(serde_json::json!({})), None);
+        assert_eq!(counter(serde_json::json!({ "start": "soon" })), None);
+    }
+
+    #[test]
+    fn preview_without_activity_is_empty() {
+        let lines = preview_lines(
+            &BuiltActivity::default(),
+            &DiscordSettings::default(),
+            NOW_MS,
+        );
+        assert_eq!(lines.type_label, "PLAYING");
+        assert_eq!(lines.details, None);
+        assert_eq!(lines.state, None);
+        assert_eq!(lines.counter, None);
+        assert!(lines.buttons.is_empty());
+        assert!(lines.hover_texts.is_empty());
+        assert_eq!(lines.large_image, None);
+        assert_eq!(lines.small_image, None);
     }
 }

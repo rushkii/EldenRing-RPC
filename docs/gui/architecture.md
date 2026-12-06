@@ -68,7 +68,8 @@ Settings (`StdoutSettings`, `FontSettings`, `DiscordSettings`, manual save path,
 | `src/gui/cli_line.rs` | The equivalent `safe-watch` command line shown on the Stdout page |
 | `src/gui/pages/stdout.rs`, `pages/discord.rs` | The two pages. `DiscordPage` edits `settings.discord` and emits `DiscordSettingsChanged` (workspace rebuilds the preview and saves) and `DiscordPageRequest` (Connect, Disconnect, Update presence, open the placeholder list) |
 | `src/gui/pages/discord_cards.rs` | Discord page Account card and action footer |
-| `src/gui/pages/discord_model.rs` | GPUI-free Discord page logic: Application ID check, account texts, lengths line, timestamp labels, custom date parsing, footer text, button availability |
+| `src/gui/pages/discord_preview.rs` | Discord page Large/Small image, Button 1/2 and Preview cards. The page re-renders the Preview counter every second through a task it holds only while the Discord page is shown |
+| `src/gui/pages/discord_model.rs` | GPUI-free Discord page logic: Application ID check, account texts, lengths line, timestamp labels, custom date parsing, footer text, button availability, preview lines and counter |
 | `src/gui/pages/stdout_model.rs` | GPUI-free Stdout page logic: tab index, placeholder counts, unknown alert, filter |
 | `src/gui/widgets/placeholder_chip.rs` | `{key}` + value chip |
 | `src/gui/theme.rs` | Tokens from [design-tokens.md](design-tokens.md) |

@@ -1,3 +1,5 @@
+use std::time::{Duration, SystemTime};
+
 use gpui_kit::{
     assets::IconName,
     component::{
@@ -10,8 +12,8 @@ use gpui_kit::{
         v_flex, ActiveTheme, Icon, IndexPath, Sizable as _,
     },
     gpui::{
-        div, prelude::FluentBuilder as _, px, AnyElement, AppContext as _, Context, Entity,
-        EventEmitter, IntoElement, ParentElement, Render, SharedString, Styled, Subscription,
+        div, prelude::FluentBuilder as _, px, AnyElement, AppContext as _, Context, Div, Entity,
+        EventEmitter, IntoElement, ParentElement, Render, SharedString, Styled, Subscription, Task,
         Window,
     },
 };
@@ -19,14 +21,17 @@ use gpui_kit::{
 use crate::{
     discord::settings::DiscordSettings,
     gui::{
-        app_state::AppState,
+        app_state::{AppState, Page},
         pages::{
             discord_cards::{account_card, footer_bar},
             discord_model::{
                 format_local_datetime, is_valid_application_id, lengths_line, parse_local_datetime,
-                timestamp_options, ActionAvailability, ACTIVITY_TYPES, STATUS_DISPLAYS,
+                preview_lines, timestamp_options, ActionAvailability, ACTIVITY_TYPES,
+                STATUS_DISPLAYS,
             },
+            discord_preview::{button_card, card_pair, image_card, preview_card, ImageInputs},
         },
+        presence_clock::unix_ms,
         theme::AppColors,
         widgets::{
             card::{card, card_title, page_header},
@@ -51,6 +56,21 @@ const CUSTOM_START_HINT: &str =
     "Custom needs a Start like 2026-12-05 21:00; without it no timestamp is sent.";
 const DATETIME_PLACEHOLDER: &str = "2026-12-05 21:00";
 const URL_PLACEHOLDER: &str = "URL (optional)";
+const BUTTON_URL_PLACEHOLDER: &str = "https://";
+const IMAGE_KEY_PLACEHOLDER: &str = "Asset key or https:// URL";
+const HOVER_TEXT_PLACEHOLDER: &str = "Hover text, accepts {placeholders}";
+const BUTTON_TEXT_PLACEHOLDER: &str = "Label, empty hides the button";
+const LARGE_IMAGE_FIELDS: [TextField; 3] = [
+    TextField::LargeImageKey,
+    TextField::LargeImageText,
+    TextField::LargeImageUrl,
+];
+const SMALL_IMAGE_FIELDS: [TextField; 3] = [
+    TextField::SmallImageKey,
+    TextField::SmallImageText,
+    TextField::SmallImageUrl,
+];
+const COUNTER_REFRESH: Duration = Duration::from_secs(1);
 const UPDATE_ON_SAVE_CHANGE: &str = "Update on save change";
 
 type LabelSelect = SelectState<Vec<SharedString>>;
@@ -81,10 +101,20 @@ enum TextField {
     PartyMax,
     CustomStart,
     CustomEnd,
+    LargeImageKey,
+    LargeImageText,
+    LargeImageUrl,
+    SmallImageKey,
+    SmallImageText,
+    SmallImageUrl,
+    Button1Text,
+    Button1Url,
+    Button2Text,
+    Button2Url,
 }
 
 impl TextField {
-    const ALL: [TextField; 9] = [
+    const ALL: [TextField; 19] = [
         TextField::ApplicationId,
         TextField::Details,
         TextField::DetailsUrl,
@@ -94,6 +124,16 @@ impl TextField {
         TextField::PartyMax,
         TextField::CustomStart,
         TextField::CustomEnd,
+        TextField::LargeImageKey,
+        TextField::LargeImageText,
+        TextField::LargeImageUrl,
+        TextField::SmallImageKey,
+        TextField::SmallImageText,
+        TextField::SmallImageUrl,
+        TextField::Button1Text,
+        TextField::Button1Url,
+        TextField::Button2Text,
+        TextField::Button2Url,
     ];
 
     fn initial_text(self, settings: &DiscordSettings) -> String {
@@ -113,13 +153,30 @@ impl TextField {
                 .custom_end_ms
                 .map(format_local_datetime)
                 .unwrap_or_default(),
+            TextField::LargeImageKey => settings.large_image.key.clone(),
+            TextField::LargeImageText => settings.large_image.text.clone(),
+            TextField::LargeImageUrl => settings.large_image.url.clone(),
+            TextField::SmallImageKey => settings.small_image.key.clone(),
+            TextField::SmallImageText => settings.small_image.text.clone(),
+            TextField::SmallImageUrl => settings.small_image.url.clone(),
+            TextField::Button1Text => settings.buttons[0].text.clone(),
+            TextField::Button1Url => settings.buttons[0].url.clone(),
+            TextField::Button2Text => settings.buttons[1].text.clone(),
+            TextField::Button2Url => settings.buttons[1].url.clone(),
         }
     }
 
     fn placeholder(self) -> &'static str {
         match self {
-            TextField::DetailsUrl | TextField::StateUrl => URL_PLACEHOLDER,
+            TextField::DetailsUrl
+            | TextField::StateUrl
+            | TextField::LargeImageUrl
+            | TextField::SmallImageUrl => URL_PLACEHOLDER,
+            TextField::Button1Url | TextField::Button2Url => BUTTON_URL_PLACEHOLDER,
             TextField::CustomStart | TextField::CustomEnd => DATETIME_PLACEHOLDER,
+            TextField::LargeImageKey | TextField::SmallImageKey => IMAGE_KEY_PLACEHOLDER,
+            TextField::LargeImageText | TextField::SmallImageText => HOVER_TEXT_PLACEHOLDER,
+            TextField::Button1Text | TextField::Button2Text => BUTTON_TEXT_PLACEHOLDER,
             _ => "",
         }
     }
@@ -140,15 +197,27 @@ impl TextField {
             TextField::PartyMax => settings.party_max = text.trim().parse().unwrap_or(0),
             TextField::CustomStart => settings.custom_start_ms = parse_local_datetime(&text),
             TextField::CustomEnd => settings.custom_end_ms = parse_local_datetime(&text),
+            TextField::LargeImageKey => settings.large_image.key = text.trim().to_string(),
+            TextField::LargeImageText => settings.large_image.text = text,
+            TextField::LargeImageUrl => settings.large_image.url = text,
+            TextField::SmallImageKey => settings.small_image.key = text.trim().to_string(),
+            TextField::SmallImageText => settings.small_image.text = text,
+            TextField::SmallImageUrl => settings.small_image.url = text,
+            TextField::Button1Text => settings.buttons[0].text = text,
+            TextField::Button1Url => settings.buttons[0].url = text,
+            TextField::Button2Text => settings.buttons[1].text = text,
+            TextField::Button2Url => settings.buttons[1].url = text,
         }
     }
 }
 
 pub struct DiscordPage {
     state: Entity<AppState>,
-    inputs: [Entity<InputState>; 9],
+    inputs: [Entity<InputState>; TextField::ALL.len()],
     activity_type_select: Entity<LabelSelect>,
     status_display_select: Entity<LabelSelect>,
+    /// Re-renders the Preview counter; set only while this page is shown.
+    counter_ticker: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -201,15 +270,56 @@ impl DiscordPage {
                 }
             },
         ));
-        subscriptions.push(cx.observe(&state, |_, _, cx| cx.notify()));
+        subscriptions.push(cx.observe(&state, |page, _, cx| {
+            page.sync_counter_ticker(cx);
+            cx.notify();
+        }));
 
-        Self {
+        let mut page = Self {
             state,
             inputs,
             activity_type_select,
             status_display_select,
+            counter_ticker: None,
             _subscriptions: subscriptions,
+        };
+        page.sync_counter_ticker(cx);
+        page
+    }
+
+    /// Dropping the task stops it, so another page never pays for the ticks.
+    fn sync_counter_ticker(&mut self, cx: &mut Context<Self>) {
+        let visible = self.state.read(cx).page == Page::Discord;
+        if !visible {
+            self.counter_ticker = None;
+        } else if self.counter_ticker.is_none() {
+            self.counter_ticker = Some(cx.spawn(async move |page, cx| loop {
+                cx.background_executor().timer(COUNTER_REFRESH).await;
+                if page.update(cx, |_, cx| cx.notify()).is_err() {
+                    break;
+                }
+            }));
         }
+    }
+
+    /// The Large/Small image row and the Button 1/2 row.
+    fn media_cards(&self, cx: &Context<Self>) -> [Div; 2] {
+        let image_inputs = |[key, text, url]: [TextField; 3]| ImageInputs {
+            key: self.input(key),
+            text: self.input(text),
+            url: self.input(url),
+        };
+        let button = |title, text, url| button_card(title, self.input(text), self.input(url), cx);
+        [
+            card_pair(
+                image_card("Large image", image_inputs(LARGE_IMAGE_FIELDS), cx),
+                image_card("Small image", image_inputs(SMALL_IMAGE_FIELDS), cx),
+            ),
+            card_pair(
+                button("Button 1", TextField::Button1Text, TextField::Button1Url),
+                button("Button 2", TextField::Button2Text, TextField::Button2Url),
+            ),
+        ]
     }
 
     fn input(&self, field: TextField) -> &Entity<InputState> {
@@ -458,6 +568,12 @@ impl Render for DiscordPage {
             is_valid_application_id(&state.settings.discord.application_id),
         );
         let discord = state.discord.clone();
+        let preview = preview_lines(
+            &state.presence,
+            &state.settings.discord,
+            unix_ms(SystemTime::now()),
+        );
+        let has_activity = state.presence.activity.is_some();
         let updated_at = state.presence_updated_at;
         let queued_for = state.presence_queued_for;
         let page = cx.entity().downgrade();
@@ -483,7 +599,8 @@ impl Render for DiscordPage {
                                 .gap(px(COLUMN_GAP))
                                 .child(self.application_card(connected, cx))
                                 .child(self.text_card(cx))
-                                .child(self.timestamp_card(cx)),
+                                .child(self.timestamp_card(cx))
+                                .children(self.media_cards(cx)),
                         )
                         .child(
                             v_flex()
@@ -491,7 +608,8 @@ impl Render for DiscordPage {
                                 .min_w(px(SIDE_COLUMN_WIDTH.0))
                                 .max_w(px(SIDE_COLUMN_WIDTH.1))
                                 .gap(px(COLUMN_GAP))
-                                .child(account_card(&discord, cx)),
+                                .child(account_card(&discord, cx))
+                                .child(preview_card(&preview, has_activity, cx)),
                         ),
                 )
                 .child(footer_bar(

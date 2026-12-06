@@ -45,7 +45,7 @@ Design: [gui/README.md](gui/README.md). Status: **in progress** (Part 1: shell, 
 - [x] Stdout page
 - [x] Bundled fonts (Inter, JetBrains Mono) + Settings page to choose installed fonts
 - [x] Discord client detection (named pipe listing; badge Running / Offline)
-- [ ] Discord IPC client + Discord page (IPC client, connection states and page part A done: Application, Text, Timestamp, Account, actions; image, button and preview cards pending)
+- [ ] Discord IPC client + Discord page (IPC client, connection states and the full page done: Application, Text, Timestamp, Large/Small image, Buttons, Account, Preview, actions)
 
 ## Next (separate projects)
 

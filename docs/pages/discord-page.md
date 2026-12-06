@@ -1,6 +1,6 @@
 # Discord Page
 
-Status: **Part A implemented**: header switch, Application, Text, Timestamp and Account cards, and the action footer (`src/gui/pages/discord.rs`, `discord_cards.rs`, `discord_model.rs`). Part B adds the Large/Small image, Button and Preview cards. The avatar image is not fetched yet; the Account card shows the initial letter.
+Status: **Parts A and B implemented**: header switch, Application, Text, Timestamp, Large/Small image, Button 1/2, Account and Preview cards, and the action footer (`src/gui/pages/discord.rs` wires the inputs; `discord_cards.rs` and `discord_preview.rs` render; `discord_model.rs` holds the tested logic, including `preview_lines`). The avatar image is not fetched yet; the Account card shows the initial letter.
 
 Detection: every 10 s (off the UI thread) `discord::detect::running_discord_pipe` lists the named-pipe namespace and looks for `discord-ipc-0` … `-9`. Listing never connects to the pipe, so Discord sees nothing. Found → "Running"; not found → "Offline". "Connected" needs the handshake with an Application ID.
 
@@ -95,6 +95,17 @@ Resolution rules for `{ph}` fields are the Stdout ones: unknown keys stay litera
 ## Preview card
 
 Approximates how the presence looks in a Discord profile, using resolved values: activity type label, large image with small image badge, application name, Details, State, elapsed/left counter, buttons. Images show the asset key as a labelled placeholder (the app cannot fetch assets by key). Hover texts are listed under the card. A note explains the rate limit.
+
+Implementation notes:
+
+- The preview reads only the built activity (`AppState.presence`), so it shows exactly what is sent: a dropped Details, an invalid button or a cut label shows the same way here. Without an active character it says so instead of drawing the mock.
+- The type label is upper-cased: "PLAYING", "LISTENING TO", "WATCHING", "COMPETING IN".
+- "ELDEN RING" stands in for the application name, which the client cannot fetch.
+- The large image is a box with its key (or "no image"); the small image is a round badge on its corner with the key's first letter, the full key in its tooltip.
+- Counter: `H:MM:SS elapsed` from `timestamps.start` (e.g. `63:48:00 elapsed`); with `timestamps.end`, `MM:SS left`, or `H:MM:SS left` from one hour on. A start in the future or an end in the past shows zero.
+- The counter re-renders once a second only while the Discord page is shown: the page holds the ticker task and drops it when another page opens.
+- Buttons are drawn as labels only; they do nothing in the preview.
+- Hover texts are listed under the mock as "Large image: …" / "Small image: …".
 
 ## Actions
 
