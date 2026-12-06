@@ -8,7 +8,7 @@ These rules apply to every code change, including changes made by AI.
 2. **Keep handles as short-lived as possible.** The original file is opened, read fully into memory, and closed immediately within one scope. Handles must not be stored in a struct or passed across functions.
 3. **No `fs::copy` from the original file.** The temp copy is made from the `snapshot::read_stable` buffer.
 4. **Parse only from the copy or a buffer.** The parser takes `&[u8]` and knows nothing about paths.
-5. **Allowed write locations** are only `%TEMP%\eldenring-rpc\` and the project's build/test folders. Tests write only under `%TEMP%\eldenring-rpc\tests\` (via `test_scratch::ScratchDir`). The program refuses to start if the temp copy folder would be inside the save folder.
+5. **Allowed write locations** are only `%TEMP%\eldenring-rpc\`, the project's build/test folders, and (GUI only) `%APPDATA%\eldenring-rpc\settings.json`. Tests write only under `%TEMP%\eldenring-rpc\tests\` (via `test_scratch::ScratchDir`). The program refuses to start if the temp copy folder would be inside the save folder. Settings are written atomically (`settings.json.tmp`, then rename) by `gui::settings::save_settings`, which refuses to write when the settings folder resolves inside `%APPDATA%\EldenRing\`.
 6. **No save-editing features** in this project: no checksum rewriting, no "fix", no "restore".
 7. **Manual experiments** on the save (Python scripts, hex dumps) must be read-only: `open(path, 'rb')`, `xxd`, and similar.
 

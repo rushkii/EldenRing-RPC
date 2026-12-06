@@ -38,9 +38,9 @@ Design: [superpowers/specs/2026-12-05-save-parser-design.md](superpowers/specs/2
 Design: [gui/README.md](gui/README.md). Status: **design done** (2026-12-05), implementation not started.
 
 - [x] Screen design: layout, save file bar states, Stdout page, Discord page
-- [ ] Split shared code into `src/lib.rs`; GUI binary behind a `gui` feature
+- [x] Split shared code into `src/lib.rs`; GUI binary behind a `gui` feature
 - [ ] Save file bar on top of `save_locator` (profile picker, manual path, states)
-- [ ] Settings file (needs a `rules.md` update for the new write location)
+- [x] Settings file (`%APPDATA%\eldenring-rpc\settings.json`, see `rules.md` §1.5)
 - [ ] Stdout page
 - [ ] Discord IPC client + Discord page
 
