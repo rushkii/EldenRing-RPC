@@ -27,6 +27,7 @@ use crate::{
         theme::AppColors,
         widgets::{
             card::{card, card_title, page_header},
+            page::centered_page,
             placeholder_chip::placeholder_chip,
         },
     },
@@ -41,6 +42,7 @@ use crate::{
 const MAIN_COLUMN_WIDTH: (f32, f32) = (420., 520.);
 const SIDE_COLUMN_WIDTH: (f32, f32) = (320., 340.);
 const COLUMN_GAP: f32 = 16.;
+const PAGE_MAX_WIDTH: f32 = MAIN_COLUMN_WIDTH.1 + COLUMN_GAP + SIDE_COLUMN_WIDTH.1;
 const PLACEHOLDER_LIST_MAX_HEIGHT: f32 = 640.;
 const JSON_PREVIEW_MAX_HEIGHT: f32 = 360.;
 const PAGE_DESCRIPTION: &str = "One entry is printed per save change. Text mode uses the template below; both JSON modes ignore it.";
@@ -379,39 +381,35 @@ impl StdoutPage {
 impl Render for StdoutPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let output_mode = self.state.read(cx).settings.stdout.output_mode;
-        div()
-            .id("stdout-page")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scrollbar()
-            .child(
-                v_flex()
-                    .p(px(24.))
-                    .gap(px(20.))
-                    .child(self.header(output_mode, cx))
-                    .child(
-                        h_flex()
-                            .flex_wrap()
-                            .items_start()
-                            .gap(px(COLUMN_GAP))
-                            .child(
-                                v_flex()
-                                    .flex_1()
-                                    .min_w(px(MAIN_COLUMN_WIDTH.0))
-                                    .max_w(px(MAIN_COLUMN_WIDTH.1))
-                                    .gap(px(COLUMN_GAP))
-                                    .child(self.template_card(output_mode, cx))
-                                    .child(self.preview_card(cx)),
-                            )
-                            .child(
-                                v_flex()
-                                    .flex_1()
-                                    .min_w(px(SIDE_COLUMN_WIDTH.0))
-                                    .max_w(px(SIDE_COLUMN_WIDTH.1))
-                                    .child(self.placeholders_card(cx)),
-                            ),
-                    ),
-            )
+        centered_page(
+            "stdout-page",
+            PAGE_MAX_WIDTH,
+            v_flex()
+                .gap(px(20.))
+                .child(self.header(output_mode, cx))
+                .child(
+                    h_flex()
+                        .flex_wrap()
+                        .items_start()
+                        .gap(px(COLUMN_GAP))
+                        .child(
+                            v_flex()
+                                .flex_1()
+                                .min_w(px(MAIN_COLUMN_WIDTH.0))
+                                .max_w(px(MAIN_COLUMN_WIDTH.1))
+                                .gap(px(COLUMN_GAP))
+                                .child(self.template_card(output_mode, cx))
+                                .child(self.preview_card(cx)),
+                        )
+                        .child(
+                            v_flex()
+                                .flex_1()
+                                .min_w(px(SIDE_COLUMN_WIDTH.0))
+                                .max_w(px(SIDE_COLUMN_WIDTH.1))
+                                .child(self.placeholders_card(cx)),
+                        ),
+                ),
+        )
     }
 }
 

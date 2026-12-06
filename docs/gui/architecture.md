@@ -56,6 +56,9 @@ Settings (`StdoutSettings`, `FontSettings`, `DiscordSettings`, manual save path,
 | `src/gui/pages/settings.rs` | Settings page (fonts) |
 | `src/gui/widgets/card.rs` | Card, card title, and page header shared by the pages |
 | `src/gui/workspace.rs` | Root view: layout regions, key bindings, save feed lifecycle, settings persistence, 2 s save-presence check |
+| `src/discord/detect.rs` | Is the Discord client running: lists `//./pipe/` for `discord-ipc-0…9` without connecting |
+| `src/gui/discord_status.rs` | `DiscordStatus` (Offline / Running) shown by the sidebar badge, status bar, and Discord page; polled every 10 s by the workspace |
+| `src/gui/widgets/page.rs` | `centered_page`: the scrollable page area with a centered content column |
 | `src/gui/save_presence.rs` | When to re-resolve the save: two missed checks in a row, or every tick while Not found |
 | `src/gui/save_bar.rs`, `sidebar.rs`, `status_bar.rs`, `window_controls.rs` | Layout regions ([layout.md](../ui/layout.md)); window controls replace the native title bar |
 | `src/gui/widgets/` | Small shared widgets (badges) |

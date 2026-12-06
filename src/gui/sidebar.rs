@@ -2,14 +2,15 @@ use gpui_kit::{
     assets::IconName,
     component::{h_flex, v_flex, ActiveTheme, Icon},
     gpui::{
-        div, prelude::FluentBuilder as _, px, App, ClickEvent, FontWeight, InteractiveElement,
-        IntoElement, ParentElement, StatefulInteractiveElement, Styled, Window,
+        div, prelude::FluentBuilder as _, px, App, ClickEvent, FontWeight, Hsla,
+        InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, Window,
     },
 };
 
 use crate::{
     gui::{
         app_state::{AppState, Page},
+        discord_status::DiscordStatus,
         theme::AppColors,
         widgets::badge::status_badge,
     },
@@ -69,7 +70,7 @@ pub fn sidebar(
                     IconName::Radio,
                     "Discord",
                     page == Page::Discord,
-                    Some("Offline"),
+                    Some(discord_badge(state.discord, cx)),
                     Some(on_open_discord),
                     cx,
                 )),
@@ -85,6 +86,18 @@ pub fn sidebar(
             cx,
         ))
         .child(character_card(state, on_open_stdout, cx))
+}
+
+fn discord_badge(discord: DiscordStatus, cx: &App) -> (&'static str, Hsla, Hsla) {
+    let colors = AppColors::global(cx);
+    match discord {
+        DiscordStatus::Running { .. } => (discord.label(), colors.success, colors.success_fill),
+        DiscordStatus::Offline => (
+            discord.label(),
+            cx.theme().muted_foreground,
+            cx.theme().muted,
+        ),
+    }
 }
 
 fn header(cx: &App) -> impl IntoElement {
@@ -127,7 +140,7 @@ fn menu_button(
     icon: IconName,
     label: &'static str,
     active: bool,
-    status: Option<&'static str>,
+    status: Option<(&'static str, Hsla, Hsla)>,
     on_click: Option<impl Fn(&ClickEvent, &mut Window, &mut App) + 'static>,
     cx: &App,
 ) -> impl IntoElement {
@@ -153,13 +166,8 @@ fn menu_button(
         .hover(move |style| style.bg(hover_fill))
         .child(Icon::new(icon).size(px(16.)))
         .child(div().flex_1().child(label));
-    if let Some(status) = status {
-        button = button.child(status_badge(
-            status,
-            theme.muted_foreground,
-            theme.muted,
-            false,
-        ));
+    if let Some((label, text_color, fill)) = status {
+        button = button.child(status_badge(label, text_color, fill, false));
     }
     if let Some(on_click) = on_click {
         button = button.cursor_pointer().on_click(on_click);

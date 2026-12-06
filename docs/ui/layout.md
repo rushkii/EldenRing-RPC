@@ -43,6 +43,7 @@ See [sidebar.md](sidebar.md). 220 px, full height.
 
 - Padding 24. Scrolls vertically when taller than the window; sidebar, save file bar, and status bar never scroll.
 - Header row: page title (h1, 18 px semibold) and a one-line description in `muted_foreground` on the left, one page-level control on the right (Stdout: output mode tabs; Discord: "Update on save change" switch).
+- Every page's content is a column centered in the page area (`widgets::page::centered_page`, padding 24): Stdout up to 876 px (520 + 16 + 340), Settings and Discord up to 720 px. The page scrolls vertically.
 - Body: two columns that wrap. Main column grows from 420–520 px, side column from 320–340 px, gap 16. Below ~800 px of page width the side column drops under the main column.
 - Content is grouped in shadcn cards: `card` background, 1 px `card_border`, radius 10, padding 16; card title 14 px medium with an optional description line under it.
 

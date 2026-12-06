@@ -16,8 +16,10 @@ use gpui_kit::{
 
 use crate::{
     app::{error_entry, format_entry},
+    discord::detect::running_discord_pipe,
     gui::{
         app_state::{AppState, Page},
+        discord_status::DiscordStatus,
         pages::{
             discord::discord_page,
             settings::{FontSettingsChanged, SettingsPage},
@@ -55,6 +57,7 @@ const KEY_CONTEXT: &str = "Workspace";
 const SAVE_PRESENCE_CHECK_INTERVAL: Duration = Duration::from_secs(2);
 const BROWSE_PROMPT: &str = "Choose ER0000.sl2";
 const SETTINGS_SAVE_DEBOUNCE: Duration = Duration::from_millis(500);
+const DISCORD_CHECK_INTERVAL: Duration = Duration::from_secs(10);
 
 pub fn bind_workspace_keys(cx: &mut App) {
     cx.bind_keys([
@@ -86,6 +89,7 @@ pub struct Workspace {
     stdout_sink: StdoutSink,
     focus_handle: FocusHandle,
     _presence_task: Task<()>,
+    _discord_task: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -127,6 +131,22 @@ impl Workspace {
                 break;
             }
         });
+        let discord_task = cx.spawn(async move |workspace, cx| loop {
+            let pipe = cx
+                .background_executor()
+                .spawn(async { running_discord_pipe() })
+                .await;
+            let discord = DiscordStatus::from_pipe(pipe);
+            if workspace
+                .update(cx, |workspace, cx| {
+                    workspace.set_discord_status(discord, cx)
+                })
+                .is_err()
+            {
+                break;
+            }
+            cx.background_executor().timer(DISCORD_CHECK_INTERVAL).await;
+        });
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
         let mut workspace = Self {
@@ -142,6 +162,7 @@ impl Workspace {
             stdout_sink: StdoutSink::new(),
             focus_handle,
             _presence_task: presence_task,
+            _discord_task: discord_task,
             _subscriptions: subscriptions,
         };
         workspace.restart_feed(cx);
@@ -165,6 +186,17 @@ impl Workspace {
 
     fn show_stdout(&mut self, _: &ShowStdout, _: &mut Window, cx: &mut Context<Self>) {
         self.show_page(Page::Stdout, cx);
+    }
+
+    fn set_discord_status(&mut self, discord: DiscordStatus, cx: &mut Context<Self>) {
+        if self.state.read(cx).discord == discord {
+            return;
+        }
+        self.state.update(cx, |state, cx| {
+            state.discord = discord;
+            cx.notify();
+        });
+        cx.notify();
     }
 
     fn show_discord(&mut self, _: &ShowDiscord, _: &mut Window, cx: &mut Context<Self>) {
@@ -408,7 +440,7 @@ impl Render for Workspace {
                     .child(self.save_bar.clone())
                     .child(match state.page {
                         Page::Stdout => self.stdout_page.clone().into_any_element(),
-                        Page::Discord => discord_page(cx).into_any_element(),
+                        Page::Discord => discord_page(state.discord, cx).into_any_element(),
                         Page::Settings => self.settings_page.clone().into_any_element(),
                     })
                     .child(status_bar),

@@ -2,14 +2,13 @@ use gpui_kit::{
     component::{
         button::{Button, ButtonVariants as _},
         h_flex,
-        scroll::ScrollableElement as _,
         searchable_list::SearchableVec,
         select::{Select, SelectEvent, SelectState},
         v_flex, ActiveTheme, IndexPath, Sizable as _,
     },
     gpui::{
-        div, px, AppContext as _, Context, Entity, EventEmitter, InteractiveElement, IntoElement,
-        ParentElement, Render, SharedString, Styled, Subscription, Window,
+        div, px, AppContext as _, Context, Entity, EventEmitter, IntoElement, ParentElement,
+        Render, SharedString, Styled, Subscription, Window,
     },
 };
 
@@ -20,7 +19,10 @@ use crate::gui::{
         BUNDLED_UI_FONT,
     },
     settings::FontSettings,
-    widgets::card::{card, card_title, page_header},
+    widgets::{
+        card::{card, card_title, page_header},
+        page::centered_page,
+    },
 };
 
 const PAGE_DESCRIPTION: &str = "Stored in %APPDATA%\\eldenring-rpc\\settings.json.";
@@ -158,43 +160,33 @@ impl Render for SettingsPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ui_font_select = self.ui_font_select.clone();
         let mono_font_select = self.mono_font_select.clone();
-        div()
-            .id("settings-page")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scrollbar()
-            .child(
-                v_flex()
-                    .p(px(24.))
-                    .gap(px(20.))
-                    .max_w(px(SETTINGS_COLUMN_MAX_WIDTH))
-                    .child(page_header("Settings", PAGE_DESCRIPTION, cx))
-                    .child(
-                        card(cx)
-                            .child(
-                                h_flex()
-                                    .justify_between()
-                                    .child(card_title("Fonts", cx))
-                                    .child(
-                                        Button::new("reset-fonts")
-                                            .small()
-                                            .ghost()
-                                            .label("Reset to bundled fonts")
-                                            .on_click(cx.listener(|page, _, window, cx| {
-                                                page.reset_fonts(window, cx)
-                                            })),
-                                    ),
-                            )
-                            .child(self.font_row("Interface", UI_FONT_HELP, &ui_font_select, cx))
-                            .child(div().h(px(1.)).bg(cx.theme().border))
-                            .child(self.font_row(
-                                "Monospace",
-                                MONO_FONT_HELP,
-                                &mono_font_select,
-                                cx,
-                            )),
-                    ),
-            )
+        centered_page(
+            "settings-page",
+            SETTINGS_COLUMN_MAX_WIDTH,
+            v_flex()
+                .gap(px(20.))
+                .child(page_header("Settings", PAGE_DESCRIPTION, cx))
+                .child(
+                    card(cx)
+                        .child(
+                            h_flex()
+                                .justify_between()
+                                .child(card_title("Fonts", cx))
+                                .child(
+                                    Button::new("reset-fonts")
+                                        .small()
+                                        .ghost()
+                                        .label("Reset to bundled fonts")
+                                        .on_click(cx.listener(|page, _, window, cx| {
+                                            page.reset_fonts(window, cx)
+                                        })),
+                                ),
+                        )
+                        .child(self.font_row("Interface", UI_FONT_HELP, &ui_font_select, cx))
+                        .child(div().h(px(1.)).bg(cx.theme().border))
+                        .child(self.font_row("Monospace", MONO_FONT_HELP, &mono_font_select, cx)),
+                ),
+        )
     }
 }
 

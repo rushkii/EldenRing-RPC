@@ -1,5 +1,6 @@
 pub mod app_state;
 pub mod cli_line;
+pub mod discord_status;
 pub mod fonts;
 pub mod pages;
 pub mod save_bar;

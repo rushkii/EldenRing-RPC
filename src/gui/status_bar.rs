@@ -12,7 +12,6 @@ use crate::gui::{app_state::AppState, save_source::SaveSource, theme::AppColors}
 
 const STATUS_BAR_HEIGHT: f32 = 28.;
 const STATUS_DOT_SIZE: f32 = 6.;
-const DISCORD_STATUS_PLACEHOLDER: &str = "Discord · Offline";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WatcherTone {
@@ -89,7 +88,7 @@ pub fn status_bar(
                 .id("discord-status")
                 .cursor_pointer()
                 .on_click(on_discord_click)
-                .child(DISCORD_STATUS_PLACEHOLDER),
+                .child(state.discord.status_bar_text()),
         )
 }
 

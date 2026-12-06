@@ -44,6 +44,7 @@ Design: [gui/README.md](gui/README.md). Status: **in progress** (Part 1: shell, 
 - [x] Settings file (`%APPDATA%\eldenring-rpc\settings.json`, see `rules.md` §1.5)
 - [x] Stdout page
 - [x] Bundled fonts (Inter, JetBrains Mono) + Settings page to choose installed fonts
+- [x] Discord client detection (named pipe listing; badge Running / Offline)
 - [ ] Discord IPC client + Discord page
 
 ## Next (separate projects)

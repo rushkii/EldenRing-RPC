@@ -1,7 +1,10 @@
 use std::time::SystemTime;
 
 use crate::{
-    gui::{save_feed::SaveEvent, save_source::SaveSource, settings::GuiSettings},
+    gui::{
+        discord_status::DiscordStatus, save_feed::SaveEvent, save_source::SaveSource,
+        settings::GuiSettings,
+    },
     pipeline::{PipelineError, PipelineErrorKind, ProcessedSave},
     save::slot::CharacterSlot,
 };
@@ -22,6 +25,7 @@ pub struct AppState {
     pub last_error: Option<String>,
     pub settings: GuiSettings,
     pub page: Page,
+    pub discord: DiscordStatus,
     /// The resolved source a parse failure replaced, restored on the next success.
     source_before_failure: Option<SaveSource>,
 }
@@ -36,6 +40,7 @@ impl AppState {
             last_error: None,
             settings,
             page: Page::Stdout,
+            discord: DiscordStatus::Offline,
             source_before_failure: None,
         }
     }

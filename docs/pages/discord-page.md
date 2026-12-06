@@ -1,6 +1,8 @@
 # Discord Page
 
-Status: **not implemented** (Part 2). Until then the page shows a "Not available yet" card (`src/gui/pages/discord.rs`); the sidebar item, `Ctrl+2`, and the status bar's "Discord · Offline" all open it.
+Status: **not implemented** (Part 2). Until then the page shows a "Rich Presence is not available yet" card (`src/gui/pages/discord.rs`); the sidebar item, `Ctrl+2`, and the status bar's Discord text all open it.
+
+Already built: **detection only**. Every 10 s (off the UI thread) `discord::detect::running_discord_pipe` lists the named-pipe namespace and looks for `discord-ipc-0` … `-9`. Listing never connects to the pipe, so Discord sees nothing. Found → badge "Running" (`success`) and "Discord · Running" in the status bar; not found → "Offline". "Connected" needs the handshake with an Application ID and arrives with the IPC client in Part 2.
 
 Discord Rich Presence driven by the save. The field set follows CustomRP (<https://www.customrp.xyz/>); the difference is that every text field accepts the Stdout `{placeholders}` and is re-resolved on each save change.
 

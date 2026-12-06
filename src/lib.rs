@@ -2,6 +2,7 @@ pub mod active_slot;
 pub mod app;
 pub mod cli;
 pub mod config;
+pub mod discord;
 #[cfg(feature = "gui")]
 pub mod gui;
 pub mod output;
