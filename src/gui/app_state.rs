@@ -1,0 +1,146 @@
+use std::time::SystemTime;
+
+use crate::{
+    gui::{save_feed::SaveEvent, save_source::SaveSource, settings::GuiSettings},
+    pipeline::{PipelineError, ProcessedSave},
+    save::slot::CharacterSlot,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Page {
+    Stdout,
+}
+
+/// The single GUI model (`docs/gui/architecture.md`).
+pub struct AppState {
+    pub save_source: SaveSource,
+    pub last_change: Option<SystemTime>,
+    pub save: Option<ProcessedSave>,
+    pub stale: bool,
+    pub last_error: Option<String>,
+    pub settings: GuiSettings,
+    pub page: Page,
+}
+
+impl AppState {
+    pub fn new(save_source: SaveSource, settings: GuiSettings) -> Self {
+        Self {
+            save_source,
+            last_change: None,
+            save: None,
+            stale: false,
+            last_error: None,
+            settings,
+            page: Page::Stdout,
+        }
+    }
+
+    /// A failed change keeps the last good save on screen, marked stale.
+    pub fn apply(&mut self, event: SaveEvent) {
+        match event {
+            SaveEvent::Changed { processed, at } => {
+                self.save = Some(processed);
+                self.stale = false;
+                self.last_error = None;
+                self.last_change = Some(at);
+            }
+            SaveEvent::Failed { error, at } => {
+                self.record_failure(error);
+                self.last_change = Some(at);
+            }
+        }
+    }
+
+    pub fn active_slot(&self) -> Option<&CharacterSlot> {
+        let processed = self.save.as_ref()?;
+        processed.save.slot(processed.active_slot?)
+    }
+
+    fn record_failure(&mut self, error: PipelineError) {
+        if self.save.is_some() {
+            self.stale = true;
+        } else {
+            let save_source = std::mem::replace(
+                &mut self.save_source,
+                SaveSource::NotFound {
+                    message: String::new(),
+                },
+            );
+            self.save_source = save_source.into_unreadable(error.event_message.clone());
+        }
+        self.last_error = Some(error.event_message);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+    use crate::{
+        gui::{save_source::SaveSource, settings::GuiSettings},
+        pipeline::SaveProcessor,
+        save::test_fixture::load_fixture,
+        test_scratch::ScratchDir,
+    };
+
+    fn parse_error() -> PipelineError {
+        PipelineError {
+            stderr_message: "could not parse save: BND4 at offset 0x0: bad magic".to_string(),
+            event_message: "BND4 at offset 0x0: bad magic".to_string(),
+        }
+    }
+
+    fn detected_state() -> AppState {
+        AppState::new(
+            SaveSource::Detected {
+                path: PathBuf::from(r"C:\saves\ER0000.sl2"),
+            },
+            GuiSettings::default(),
+        )
+    }
+
+    #[test]
+    fn first_failure_marks_source_unreadable() {
+        let mut state = detected_state();
+
+        state.apply(SaveEvent::Failed {
+            error: parse_error(),
+            at: SystemTime::UNIX_EPOCH,
+        });
+
+        assert!(matches!(state.save_source, SaveSource::Unreadable { .. }));
+        assert!(!state.stale);
+        assert_eq!(
+            state.last_error.as_deref(),
+            Some("BND4 at offset 0x0: bad magic")
+        );
+        assert!(state.active_slot().is_none());
+    }
+
+    #[test]
+    fn failure_keeps_last_good_save_and_marks_stale() {
+        let Some(fixture_bytes) = load_fixture() else {
+            return;
+        };
+        let scratch = ScratchDir::new("app_state_stale");
+        let processed = SaveProcessor::new(scratch.path().to_path_buf())
+            .process(&fixture_bytes)
+            .unwrap();
+        let mut state = detected_state();
+        state.apply(SaveEvent::Changed {
+            processed,
+            at: SystemTime::UNIX_EPOCH,
+        });
+        assert_eq!(state.active_slot().map(|slot| slot.slot_index), Some(1));
+
+        state.apply(SaveEvent::Failed {
+            error: parse_error(),
+            at: SystemTime::UNIX_EPOCH,
+        });
+
+        assert!(state.stale);
+        assert!(matches!(state.save_source, SaveSource::Detected { .. }));
+        assert_eq!(state.active_slot().map(|slot| slot.slot_index), Some(1));
+    }
+}
