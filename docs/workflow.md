@@ -1,12 +1,12 @@
 # Program Workflow
 
-What happens while `safe-watch` runs. Parts that **exist** and parts that are **planned** are marked.
+What happens while `safe-watch` runs. Parts that **exist** and parts that are **planned** are marked. Everything in the diagram exists as of Phase 1.
 
 ## Overview
 
 ```
             ┌──────────────────────────────────────────────┐
-            │ %APPDATA%\EldenRing\<PROFILE_ID>\ER0000.sl2  │  ← READ ONLY
+            │ %APPDATA%\EldenRing\<steam id>\ER0000.sl2   │  ← READ ONLY
             └──────────────────────┬───────────────────────┘
                                    │ Create/Modify event (notify, folder watch)
                                    ▼
@@ -27,22 +27,23 @@ What happens while `safe-watch` runs. Parts that **exist** and parts that are **
                                    │ no
                                    ▼
                         ┌──────────────────────────────────────┐
-                        │ write buffer to                      │   planned
+                        │ write buffer to                      │   exists
                         │ %TEMP%\eldenring-rpc\ER0000.sl2      │
                         └──────────┬───────────────────────────┘
                                    ▼
                         ┌─────────────────────┐
-                        │ SaveFile::parse     │   planned
+                        │ SaveFile::parse     │   exists
                         │ (from temp copy)    │
                         └──────────┬──────────┘
                                    ▼
                         ┌─────────────────────┐
-                        │ pick active slot    │   planned
+                        │ pick active slot    │   exists
                         └──────────┬──────────┘
                                    ▼
                         ┌─────────────────────┐
-                        │ on_change(&SaveFile)│   now: prints size + hash
-                        │  → stdout text/json │   consumers: GUI, RPC
+                        │ stdout: text line   │   exists
+                        │ or JSON line        │   consumers: GUI, RPC
+                        │ (logs → stderr)     │
                         └─────────────────────┘
 ```
 
@@ -50,8 +51,9 @@ What happens while `safe-watch` runs. Parts that **exist** and parts that are **
 
 ### 1. Resolve the save path (exists)
 
-- No argument: `SAVE_PATH_TEMPLATE` (`%APPDATA%/EldenRing/{chooseProfileId}/ER0000.sl2`) is expanded by `default_save_path()`. `%APPDATA%` comes from the environment, `{chooseProfileId}` from `PROFILE_ID`.
+- No argument: `save_locator::default_save_path()` lists `%APPDATA%\EldenRing\`, keeps the 17-digit Steam ID folders that contain `ER0000.sl2` (folders with only `.co2` are skipped), and picks the one whose save was written most recently. With more than one candidate it prints a warning on stderr. No candidate is an error that asks for a path argument. Detection only lists folders and reads metadata; it never opens a save.
 - With an argument: the given path is used as-is (for testing).
+- Before watching, the program refuses to start (stderr `error: ...`, exit code **2**) if the temp copy folder (`%TEMP%\eldenring-rpc\`) would lie inside the save file's folder, so the copy can never land next to the original. Paths are compared after canonicalization (`temp_copy::is_inside`); a path that does not exist yet is resolved through its deepest existing ancestor, or compared as given.
 
 ### 2. Watch the folder, not the file (exists)
 
@@ -73,45 +75,135 @@ The game writes the file in several steps while saving. The program waits until 
 
 The buffer hash is compared with the last hash. If they match, nothing else happens.
 
-### 6. Temporary copy (planned)
+### 6. Temporary copy (exists)
 
-The snapshot buffer is written to `%TEMP%\eldenring-rpc\ER0000.sl2`, a single file that is always overwritten. The copy is made from the buffer, **not** with `fs::copy`, so the original file is never opened a second time.
+`temp_copy::write_temp_copy` writes the snapshot buffer to `%TEMP%\eldenring-rpc\ER0000.sl2`, a single file that is always overwritten. The copy is made from the buffer, **not** with `fs::copy`, so the original file is never opened a second time. The copy is read back and parsed. If the copy cannot be written or read, the error goes to stderr and the change is skipped; in both JSON modes an `error` event with the same message is also written to stdout.
 
-### 7. Parsing (planned)
+### 7. Parsing (exists)
 
 `SaveFile::parse(&[u8])` works only on bytes and never touches the filesystem. Order:
-1. BND4 header + entry table.
-2. Verify the MD5 of every active slot and of USER_DATA_10.
-3. ProfileSummary.
-4. Each active slot: header → walk the gaitem table → sequential blocks (see [save-format-spec.md](save-format-spec.md)).
-5. Check invariants (`level == sum of attributes − 79`, slot name/level matches ProfileSummary).
+1. BND4 header check (file size, magic, entry count) and MD5 of USER_DATA_10. A failure here is a whole-file error.
+2. ProfileSummary (active slot flags + per-slot name, level, play time).
+3. Each active slot, independently: MD5 check (mismatch = `corrupt`), header, gaitem table walk, PlayerGameData (see [save-format-spec.md](save-format-spec.md)).
+4. Invariants: `level == sum of attributes − 79`, and slot name/level match ProfileSummary. A violation = `failed`.
 
-An error in one slot does not fail the other slots. A parse error does not stop the watcher.
+Each slot ends in one of four states: `parsed`, `empty`, `corrupt`, `failed`. An error in one slot does not fail the other slots. A parse error does not stop the watcher. Slot versions other than 251/262 are still attempted, with a warning on stderr.
 
-### 8. Currently played slot (planned)
+### 8. Currently played slot (exists)
 
-Each slot's bytes are compared with the previous snapshot; the slot that changed is treated as the one being played. On the first read, the slot with the highest play time is used.
+`ActiveSlotTracker` hashes each slot's bytes and compares them with the previous snapshot. Selection order:
+1. The lowest parsed slot whose data changed is the one being played.
+2. Otherwise (no slot changed, e.g. the game rewrote only USER_DATA_10 after a settings change), the previously detected slot, as long as it is still `parsed`.
+3. Otherwise (first read, or the previous slot is no longer `parsed`), the parsed slot with the highest play time.
+4. No parsed slot = no active slot.
 
-### 9. Output (planned)
+The result is remembered as the previously detected slot for the next change.
 
-stdout is a data transport for other applications. `--output text` (default) prints one line per change from a template (`--format`, unknown placeholders kept as-is). `--output json` prints one NDJSON object per change with `schema_version`. Logs always go to stderr. See the design doc for the exact shapes.
+### 9. Output (exists)
+
+`SaveChangeHandler` (`app.rs`) emits exactly one object (one line in `text` and `json`, several lines in `pretty-json`) to stdout per change. stdout is a data transport for other applications; logs and warnings always go to stderr, and no ANSI codes are emitted.
+
+CLI:
+
+```
+safe-watch [--output text|json|pretty-json] [--format "<template>"] [<save path>]
+safe-watch --help
+```
+
+| Argument | Meaning |
+|---|---|
+| `--output text` | Default. One formatted line per change. |
+| `--output json` | One JSON object per change (NDJSON). |
+| `--output pretty-json` | Same payload as `json`, pretty-printed (2-space indent) over multiple lines, for humans and debugging. |
+| `--format "<template>"` | Template for text mode (ignored in both JSON modes). |
+| `<save path>` | Optional positional path to an `.sl2`; default is the path from `config.rs`. |
+| `-h`, `--help` | Prints usage to stdout and exits with code 0. |
+
+Invalid arguments (unknown flag, unknown output mode, missing flag value, extra positional) print `error: ...` to stderr and exit with code **2**.
+
+If stdout is closed (the consumer exited, `BrokenPipe`), the program prints one line to stderr and exits with code **0**. Other stdout write errors are reported on stderr and the watcher keeps running.
+
+#### Text mode
+
+Default template: `[slot {slot}] {name} | Lv {level} | Runes {runes} | {map} | {playtime}`, for example:
+
+```
+[slot 1] Kiizuha | Lv 126 | Runes 76851 | m60_49_53_00 | 63h 48m
+```
+
+- `{key}` is replaced with the active slot's value. Unknown keys and malformed braces are printed as-is.
+- Control characters inside values (e.g. a newline in a name) are replaced with `?`, so each change stays one line.
+- No active character: the line `no active character`.
+- Corrupt or failed slots produce a `warning:` line on stderr.
+
+Placeholder keys:
+
+| Group | Keys |
+|---|---|
+| Identity | `slot`, `name`, `level`, `version` |
+| Progress | `runes`, `runes_memory`, `map` (e.g. `m60_49_53_00`), `playtime` (`{h}h {m}m`) |
+| Attributes | `vigor`, `mind`, `endurance`, `strength`, `dexterity`, `intelligence`, `faith`, `arcane` |
+| Gauges | `hp`, `hp_max`, `hp_base_max`, `fp`, `fp_max`, `fp_base_max`, `stamina`, `stamina_max`, `stamina_base_max` |
+| Status buildup | `buildup_poison`, `buildup_rot`, `buildup_bleed`, `buildup_death`, `buildup_frost`, `buildup_sleep`, `buildup_madness` |
+| Character | `chr_type`, `body_type`, `archetype`, `voice_type`, `starting_gift` |
+| Misc | `memory_stones`, `extra_talisman_slots`, `summon_spirit_level`, `total_summons`, `coop_successes`, `invasion_successes`, `invaders_killed`, `scadutree_blessing`, `revered_spirit_ash_blessing`, `great_rune_active`, `max_crimson_flasks`, `max_cerulean_flasks` |
+
+#### JSON mode
+
+One line per change, no embedded newlines. Shape (abbreviated, real values from the test fixture):
+
+```json
+{"schema_version":1,"event":"save_changed","active_slot":1,"save":{"summary":{"active_slots":[true,true,false,false,false,false,false,false,false,false],"entries":[{"slot_index":0,"name":"Kiizuha","level":32,...},{"slot_index":1,"name":"Kiizuha","level":126,...}]},"slots":[{"state":"parsed","slot_index":0,...},{"state":"parsed","slot_index":1,"version":262,"map_id":"m60_49_53_00","play_time_ms":...,"stats":{"name":"Kiizuha","level":126,"runes":76851,"attributes":{"vigor":50,...},...}},{"state":"empty"},...]}}
+```
+
+- `schema_version`: bumped on incompatible shape changes (currently 1).
+- `event`: `save_changed` or `error`.
+- `active_slot`: slot index, or `null` when no slot is parsed.
+- `save.summary`: `active_slots` (10 booleans) and `entries` (one per active slot).
+- `save.slots`: always 10 entries; each has `state`:
+  - `parsed`: slot fields (`slot_index`, `version`, `map_id`, `play_time_ms`, `stats`).
+  - `empty`: nothing else.
+  - `corrupt`: MD5 mismatch, nothing else.
+  - `failed`: `block`, `offset`, `message`.
+- Error event, emitted only in JSON modes when the whole file cannot be parsed (wrong size, bad magic, USER_DATA_10 checksum): `{"schema_version":1,"event":"error","message":"BND4 at offset 0x0: bad magic"}`, or when the temp copy cannot be written or read (`"message":"could not write temp copy: ..."`).
+
+#### Pretty JSON mode
+
+`--output pretty-json` emits the same schema (`schema_version` 1) as `json`, formatted with serde_json's 2-space indent over multiple lines. Each object is followed by one newline and flushed. Because objects span lines, stream consumers must use a streaming JSON parser, not line splitting. Use `json` for machine consumers and `pretty-json` for humans and debugging. Errors behave as in `json` mode (error event on stdout, message on stderr).
 
 ## Modules
 
 | Module | Responsibility |
 |---|---|
-| `src/main.rs` | Resolves the save path and wires modules together |
-| `src/config.rs` | Save path template, profile ID, timing constants |
+| `src/main.rs` | Parses CLI args, resolves the save path, wires modules together |
+| `src/cli.rs` | `parse_args`: `--output`, `--format`, `--help`/`-h`, positional save path; `USAGE` text |
+| `src/config.rs` | Save folder and file names, timing constants, temp dir name |
+| `src/save_locator.rs` | Finds the default save: Steam ID folders under `%APPDATA%\EldenRing\`, newest `ER0000.sl2` |
 | `src/snapshot.rs` | `read_stable` (read-only, torn-read check, retry) and `content_hash` |
 | `src/watcher.rs` | Folder watch, event filtering, debounce, skip-if-unchanged |
-| `src/save/` | Parser (planned) |
+| `src/temp_copy.rs` | Writes the snapshot buffer to `%TEMP%\eldenring-rpc\ER0000.sl2`; `is_inside` guard against a copy folder inside the save folder |
+| `src/app.rs` | `SaveChangeHandler`: temp copy, parse, active slot, format, emit one stdout entry per change (one line in `text`/`json`, one multi-line object in `pretty-json`); returns `HandleOutcome::StdoutClosed` on `BrokenPipe` |
+| `src/active_slot.rs` | `ActiveSlotTracker`: changed slot, else last detected slot, else most play time |
+| `src/output/mod.rs` | Declares the output formatters |
+| `src/output/text.rs` | Default template, placeholder rendering, `text_line` |
+| `src/output/json.rs` | `save_changed` and `error` events (`JsonStyle::Compact` NDJSON or `Pretty`), `JSON_SCHEMA_VERSION` |
+| `src/save/mod.rs` | `SaveFile::parse`, `SlotState`, per-slot checksum and summary cross-check |
+| `src/save/bnd4.rs` | Container validation, slot/USER_DATA_10 offsets, MD5 checks |
+| `src/save/summary.rs` | ProfileSummary parser |
+| `src/save/slot.rs` | Slot header, gaitem table walk, level invariant |
+| `src/save/player.rs` | PlayerGameData parser (`PlayerStats`) |
+| `src/save/types.rs` | `MapId`, `Gauge`, `Attributes`, `StatusBuildup` |
+| `src/save/reader.rs` | Bounded little-endian `SaveReader` (never panics) |
+| `src/save/error.rs` | `ParseError` (block, offset, kind) |
+| `src/test_scratch.rs` | Tests only: `ScratchDir`, a per-test folder under `%TEMP%\eldenring-rpc\tests\`, removed on drop |
 
 ## Key constants (`src/config.rs`)
 
 | Constant | Value | Purpose |
 |---|---|---|
-| `SAVE_PATH_TEMPLATE` | `%APPDATA%/EldenRing/{chooseProfileId}/ER0000.sl2` | save location template |
-| `PROFILE_ID` | `<steam-id>` | Steam ID folder in use |
+| `SAVE_FOLDER_NAME` | `EldenRing` | folder under `%APPDATA%` holding one folder per Steam profile |
+| `SAVE_FILE_NAME` | `ER0000.sl2` | save file name inside a profile folder |
 | `DEBOUNCE` | 300 ms | quiet time before reading |
 | `MAX_RETRIES` | 8 | read attempts per change |
 | `RETRY_DELAY` | 100 ms | base retry delay (grows linearly) |
+| `TEMP_COPY_DIR_NAME` | `eldenring-rpc` | folder under `%TEMP%` for the copy |

@@ -11,6 +11,9 @@ A Rust program that watches the Elden Ring save (`ER0000.sl2`) in real time, par
 | [rules.md](rules.md) | Mandatory rules: save safety, robustness, code conventions, testing, privacy |
 | [save-format-spec.md](save-format-spec.md) | Binary layout of `.sl2` with the verification status of each field |
 | [superpowers/specs/](superpowers/specs/) | Feature design documents |
+| [gui/](gui/README.md) | Desktop GUI (GPUI) design: framework, architecture, design tokens |
+| [ui/](ui/layout.md) | GUI layout regions: [layout](ui/layout.md), [save file bar](ui/save-path-bar.md), [sidebar](ui/sidebar.md) |
+| [pages/](pages/stdout-page.md) | GUI pages: [Stdout](pages/stdout-page.md), [Discord](pages/discord-page.md) |
 
 ## Running
 
@@ -18,11 +21,36 @@ A Rust program that watches the Elden Ring save (`ER0000.sl2`) in real time, par
 cargo run
 ```
 
-Without arguments, the program uses the save from `SAVE_PATH_TEMPLATE` + `PROFILE_ID` in `src/config.rs`. For another file:
+Without arguments, the program finds `%APPDATA%\EldenRing\<steam id>\ER0000.sl2` on its own (the most recently written one if several Steam profiles have a save). For another file:
 
 ```powershell
 cargo run -- "D:\path\to\ER0000.sl2"
 ```
+
+Output goes to stdout, one line per save change; logs go to stderr. Text mode (default):
+
+```powershell
+cargo run
+cargo run -- --format "{name} Lv {level} @ {map}"
+```
+
+```
+[slot 1] Kiizuha | Lv 126 | Runes 76851 | m60_49_53_00 | 63h 48m
+```
+
+JSON mode (NDJSON, one object per change):
+
+```powershell
+cargo run -- --output json "D:\path\to\ER0000.sl2"
+```
+
+Pretty-printed, multi-line JSON for humans (use a streaming JSON parser for consumers; prefer `json` for machines):
+
+```powershell
+cargo run -- --output pretty-json "D:\path\to\ER0000.sl2"
+```
+
+Flags, placeholders, and the JSON shape: [workflow.md](workflow.md#9-output-exists); `cargo run -- --help` prints usage. Bad arguments exit with code 2.
 
 ## Core principle
 

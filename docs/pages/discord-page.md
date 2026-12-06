@@ -1,0 +1,108 @@
+# Discord Page
+
+Discord Rich Presence driven by the save. The field set follows CustomRP (<https://www.customrp.xyz/>); the difference is that every text field accepts the Stdout `{placeholders}` and is re-resolved on each save change.
+
+## Layout
+
+```
+Discord                                              [✓] Update on save change
+Rich Presence fed by the save. …
+
+┌ Application ────────────────────────────────┐   ┌ Account ─────────── Connected ┐
+│ Application ID [1316…        ✓] Type [Playing▾] Status shows [Name▾] │   │ (T) Tarnished                 │
+│ Use your own app from the Discord Developer Portal. … │   │     @tarnished                │
+└─────────────────────────────────────────────┘   │ Detected from the running …   │
+┌ Text ───────────────────── Placeholder list ┐   └───────────────────────────────┘
+│ Details [{name} · Lv {level}   ] [URL      ] │   ┌ Preview ──────────────────────┐
+│ State   [Runes {runes} · …     ] [URL      ] │   │ PLAYING                       │
+│ Party   [0] of [0]  0 of 0 hides the party  │   │ [img] ELDEN RING              │
+│ Resolved lengths: details 19/128 · …        │   │       Tarnished · Lv 126      │
+└─────────────────────────────────────────────┘   │       Runes 76851 · 63h 48m   │
+┌ Timestamp ──────────────────────────────────┐   │       63:48:00 elapsed        │
+│ ○ Since last connection   ○ Since last presence update │ │ [ Get EldenRing RPC ]  │
+│ ○ Since EldenRing RPC started  ○ Your local time │   └───────────────────────────────┘
+│ ● Character playtime (save) ○ Custom timestamp ○ None │
+│ Start [2026-12-05 21:00] End [2026-12-05 21:30] │
+└─────────────────────────────────────────────┘
+┌ Large image ───────────┐ ┌ Small image ───────────┐
+│ Key / Text / URL       │ │ Key / Text / URL       │
+└────────────────────────┘ └────────────────────────┘
+┌ Button 1 ──────────────┐ ┌ Button 2 ──────────────┐
+│ Text / URL             │ │ Text / URL             │
+└────────────────────────┘ └────────────────────────┘
+[Connect] [Disconnect]                Updated 14:02:31  [Update presence]
+```
+
+## Account (auto-detection)
+
+No login and no token. The app connects to the Discord desktop client over its local IPC named pipe (`\\.\pipe\discord-ipc-0` … `-9`, first that answers), sends the handshake with the Application ID, and reads the `READY` dispatch, which carries the signed-in user: `id`, `username`, `global_name`, `avatar`. That is the same mechanism CustomRP uses to show the account name.
+
+The card shows avatar (from `cdn.discordapp.com/avatars/{id}/{avatar}.png`, cached; initial letter while loading or when unset), display name (`global_name`, else `username`), and `@username`, plus a status chip.
+
+| Status | Chip | Card text |
+|---|---|---|
+| Offline | "Offline" (neutral) | "Discord isn't running. Start the Discord desktop app. We retry every 10 s." |
+| Connecting | "Connecting" (`warning`) | "Handshake on discord-ipc-N" with a spinner instead of the avatar |
+| Connected | "Connected" (`success`) | name, @username, "Detected from the running Discord client over its local IPC pipe." |
+| Error | "Error" (`destructive`, card border `destructive` at 40%) | Mapped close code, e.g. 4000 "Application ID rejected. Check the ID in the Discord Developer Portal, then press Connect." |
+
+The user id is used only for the avatar URL and never printed or logged.
+
+## Fields
+
+All fields persist in settings. "{ph}" means the field accepts placeholders.
+
+| Section | Field | Payload key | Notes |
+|---|---|---|---|
+| Application | Application ID | handshake `client_id` | Digits only; ✓ when Discord accepted it. The user's own app; image keys come from its Rich Presence assets. |
+| | Type | `activity.type` | Playing (0), Listening (2), Watching (3), Competing (5). |
+| | Status shows | `activity.status_display_type` | Name (0), State (1), Details (2): what appears in the member list. |
+| Text | Details {ph} | `details` | Resolved length 2–128. |
+| | Details URL | `details_url` | Optional. |
+| | State {ph} | `state` | Resolved length 2–128. |
+| | State URL | `state_url` | Optional. |
+| | Party _n_ of _m_ | `party.size` | `0 of 0` omits `party`. |
+| Timestamp | one of seven (below) | `timestamps.start` / `.end` | |
+| Large image | Key | `assets.large_image` | Asset key or `https://` URL. |
+| | Text {ph} | `assets.large_text` | Hover text. |
+| | URL | `assets.large_url` | Optional. |
+| Small image | Key / Text {ph} / URL | `assets.small_*` | Same as large. |
+| Buttons | Button 1, Button 2: Text / URL | `buttons[]` | Label ≤ 32 chars, URL `https://`; empty text omits the button; max two. |
+
+Lengths and limits follow Discord's documented activity limits; verify them against the current docs when implementing and record any difference here.
+
+Resolution rules for `{ph}` fields are the Stdout ones: unknown keys stay literal, control characters become `?`. A resolved Details or State shorter than 2 characters is not sent: the field is omitted and a `warning` line appears in the Text card description. The card's footer shows the resolved lengths live.
+
+## Timestamp options
+
+| Option | `start` | `end` |
+|---|---|---|
+| Since last connection | time of the last successful handshake | none |
+| Since last presence update | time of each `SET_ACTIVITY` | none |
+| Since EldenRing RPC started | app start time | none |
+| Your local time | today 00:00 local, so the counter shows the local clock | none |
+| Character playtime (save) | now − `play_time_ms` of the active slot, recomputed on each save change, so Discord's counter reads the in-game playtime | none |
+| Custom timestamp | Start picker | End picker (optional; shows "left") |
+| None | omitted | omitted |
+
+"Character playtime (save)" is the default and the one option CustomRP does not have. Start/End pickers are enabled only for Custom.
+
+## Preview card
+
+Approximates how the presence looks in a Discord profile, using resolved values: activity type label, large image with small image badge, application name, Details, State, elapsed/left counter, buttons. Images show the asset key as a labelled placeholder (the app cannot fetch assets by key). Hover texts are listed under the card. A note explains the rate limit.
+
+## Actions
+
+| Control | Enabled when | Does |
+|---|---|---|
+| Connect | not connected | Starts the IPC client with the Application ID. |
+| Disconnect | connected | Clears the activity, closes the pipe. |
+| Update on save change (header switch, default on) | always | When on, every save change rebuilds and sends the presence. When off, only "Update presence" sends. |
+| Update presence (primary, Lucide `send`) | connected | Sends now. Shows "Updated hh:mm:ss" on the left. `Ctrl+Enter`. |
+
+Rate limiting: Discord accepts about 5 activity updates per 20 s. The client keeps the latest pending payload and sends it when the window allows, so bursts of save changes collapse into one update. The footer shows "Queued, sending in 6 s" while waiting.
+
+## Not on this page (yet)
+
+- Mapping `map` IDs, archetypes, and gifts to readable names (needs the ID → name tables on the roadmap). Until then the raw values are shown.
+- Choosing image keys per region or boss.

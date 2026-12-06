@@ -6,6 +6,8 @@ Status legend:
 - ✅ **verified**: checked directly against the user's real save (2026-12-05, slot versions 251 and 262).
 - 📄 **from reference**: taken from third-party documentation, not yet checked against a real save. Must be verified before relying on it.
 
+Verified 2026-12-05, slot versions 251/262. A field is ✅ only when a fixture test in `src/save/` asserts it; fields the parser reads but no test asserts (for example HP/FP/stamina, buildup, runes memory, body type, archetype, starting gift) stay 📄.
+
 Primary source: <https://elden-ring-save-manager.readthedocs.io/en/main/technical/save-file-structure/>
 
 ---
