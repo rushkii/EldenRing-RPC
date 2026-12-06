@@ -2,7 +2,7 @@ use std::{
     env,
     error::Error,
     ffi::OsStr,
-    fs,
+    fmt, fs, io,
     path::{Path, PathBuf},
     time::SystemTime,
 };
@@ -11,43 +11,109 @@ use crate::config::{SAVE_FILE_NAME, SAVE_FOLDER_NAME};
 
 const STEAM_ID_LENGTH: usize = 17;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SaveProfile {
+    pub save_path: PathBuf,
+    pub modified: SystemTime,
+}
+
+/// Every Steam profile folder that holds an `ER0000.sl2`, newest save first.
+/// Never empty, so `newest` needs no `Option`.
 #[derive(Debug, PartialEq, Eq)]
-pub struct LocatedSave {
-    pub path: PathBuf,
-    pub profile_count: usize,
+pub struct DetectedSaves {
+    profiles_newest_first: Vec<SaveProfile>,
 }
 
-pub fn default_save_path() -> Result<LocatedSave, Box<dyn Error>> {
-    let appdata_dir = env::var_os("APPDATA").ok_or("APPDATA is not set")?;
-    find_save_in(&Path::new(&appdata_dir).join(SAVE_FOLDER_NAME))
+impl DetectedSaves {
+    pub fn newest(&self) -> &SaveProfile {
+        &self.profiles_newest_first[0]
+    }
+
+    pub fn profiles(&self) -> &[SaveProfile] {
+        &self.profiles_newest_first
+    }
 }
 
-/// Picks `<save_root>\<steam id>\ER0000.sl2`; with several profiles, the most
-/// recently written save wins. Only lists folders and reads metadata.
-pub fn find_save_in(save_root: &Path) -> Result<LocatedSave, Box<dyn Error>> {
-    let profile_folders = fs::read_dir(save_root)
-        .map_err(|error| format!("cannot list {}: {error}", save_root.display()))?;
-    let mut saves: Vec<(SystemTime, PathBuf)> = profile_folders
+#[derive(Debug)]
+pub enum LocateError {
+    AppDataNotSet,
+    CannotListSaveRoot {
+        save_root: PathBuf,
+        source: io::Error,
+    },
+    NoSaveFound {
+        save_root: PathBuf,
+    },
+}
+
+impl fmt::Display for LocateError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::AppDataNotSet => write!(formatter, "APPDATA is not set"),
+            Self::CannotListSaveRoot { save_root, source } => {
+                write!(formatter, "cannot list {}: {source}", save_root.display())
+            }
+            Self::NoSaveFound { save_root } => write!(
+                formatter,
+                "no {SAVE_FILE_NAME} found under {}; pass the save path as an argument",
+                save_root.display()
+            ),
+        }
+    }
+}
+
+impl Error for LocateError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match self {
+            Self::CannotListSaveRoot { source, .. } => Some(source),
+            _ => None,
+        }
+    }
+}
+
+pub fn default_save_root() -> Result<PathBuf, LocateError> {
+    let appdata_dir = env::var_os("APPDATA").ok_or(LocateError::AppDataNotSet)?;
+    Ok(Path::new(&appdata_dir).join(SAVE_FOLDER_NAME))
+}
+
+pub fn detect_saves() -> Result<DetectedSaves, LocateError> {
+    detect_saves_in(&default_save_root()?)
+}
+
+/// Lists `<save_root>\<steam id>\ER0000.sl2`. Only lists folders and reads
+/// metadata; never opens a save.
+pub fn detect_saves_in(save_root: &Path) -> Result<DetectedSaves, LocateError> {
+    let profile_folders =
+        fs::read_dir(save_root).map_err(|source| LocateError::CannotListSaveRoot {
+            save_root: save_root.to_path_buf(),
+            source,
+        })?;
+    let mut profiles: Vec<SaveProfile> = profile_folders
         .filter_map(Result::ok)
         .filter(|entry| is_steam_id(&entry.file_name()))
         .filter_map(|entry| {
             let save_path = entry.path().join(SAVE_FILE_NAME);
             let metadata = fs::metadata(&save_path).ok()?;
             let modified = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);
-            metadata.is_file().then_some((modified, save_path))
+            metadata.is_file().then_some(SaveProfile {
+                save_path,
+                modified,
+            })
         })
         .collect();
-    let profile_count = saves.len();
-    saves.sort_by(|newer, older| older.0.cmp(&newer.0).then_with(|| newer.1.cmp(&older.1)));
-    let (_, path) = saves.into_iter().next().ok_or_else(|| {
-        format!(
-            "no {SAVE_FILE_NAME} found under {}; pass the save path as an argument",
-            save_root.display()
-        )
-    })?;
-    Ok(LocatedSave {
-        path,
-        profile_count,
+    if profiles.is_empty() {
+        return Err(LocateError::NoSaveFound {
+            save_root: save_root.to_path_buf(),
+        });
+    }
+    profiles.sort_by(|first, second| {
+        second
+            .modified
+            .cmp(&first.modified)
+            .then_with(|| first.save_path.cmp(&second.save_path))
+    });
+    Ok(DetectedSaves {
+        profiles_newest_first: profiles,
     })
 }
 
@@ -87,20 +153,23 @@ mod tests {
             .unwrap();
     }
 
+    fn save_paths(detected: &DetectedSaves) -> Vec<&Path> {
+        detected
+            .profiles()
+            .iter()
+            .map(|profile| profile.save_path.as_path())
+            .collect()
+    }
+
     #[test]
     fn finds_the_only_profile() {
         let scratch = ScratchDir::new("locator-single");
         let save_path = create_save(scratch.path(), FIRST_FAKE_STEAM_ID, SAVE_FILE_NAME);
 
-        let located = find_save_in(scratch.path()).unwrap();
+        let detected = detect_saves_in(scratch.path()).unwrap();
 
-        assert_eq!(
-            located,
-            LocatedSave {
-                path: save_path,
-                profile_count: 1
-            }
-        );
+        assert_eq!(detected.newest().save_path, save_path);
+        assert_eq!(save_paths(&detected), [save_path.as_path()]);
     }
 
     #[test]
@@ -110,7 +179,10 @@ mod tests {
         create_save(scratch.path(), "7656119000000000x", SAVE_FILE_NAME);
         create_save(scratch.path(), "123", SAVE_FILE_NAME);
 
-        assert!(find_save_in(scratch.path()).is_err());
+        assert!(matches!(
+            detect_saves_in(scratch.path()),
+            Err(LocateError::NoSaveFound { .. })
+        ));
     }
 
     #[test]
@@ -119,14 +191,13 @@ mod tests {
         create_save(scratch.path(), FIRST_FAKE_STEAM_ID, "ER0000.co2");
         let save_path = create_save(scratch.path(), SECOND_FAKE_STEAM_ID, SAVE_FILE_NAME);
 
-        let located = find_save_in(scratch.path()).unwrap();
+        let detected = detect_saves_in(scratch.path()).unwrap();
 
-        assert_eq!(located.path, save_path);
-        assert_eq!(located.profile_count, 1);
+        assert_eq!(save_paths(&detected), [save_path.as_path()]);
     }
 
     #[test]
-    fn picks_the_most_recently_written_profile() {
+    fn lists_every_profile_newest_first() {
         let scratch = ScratchDir::new("locator-newest");
         let older_save = create_save(scratch.path(), FIRST_FAKE_STEAM_ID, SAVE_FILE_NAME);
         let newer_save = create_save(scratch.path(), SECOND_FAKE_STEAM_ID, SAVE_FILE_NAME);
@@ -134,17 +205,32 @@ mod tests {
         set_modified(&older_save, now - Duration::from_secs(3600));
         set_modified(&newer_save, now);
 
-        let located = find_save_in(scratch.path()).unwrap();
+        let detected = detect_saves_in(scratch.path()).unwrap();
 
-        assert_eq!(located.path, newer_save);
-        assert_eq!(located.profile_count, 2);
+        assert_eq!(detected.newest().save_path, newer_save);
+        assert_eq!(
+            save_paths(&detected),
+            [newer_save.as_path(), older_save.as_path()]
+        );
     }
 
     #[test]
-    fn missing_or_empty_root_is_an_error() {
+    fn empty_root_has_no_save() {
         let scratch = ScratchDir::new("locator-empty");
 
-        assert!(find_save_in(scratch.path()).is_err());
-        assert!(find_save_in(&scratch.path().join("missing")).is_err());
+        assert!(matches!(
+            detect_saves_in(scratch.path()),
+            Err(LocateError::NoSaveFound { .. })
+        ));
+    }
+
+    #[test]
+    fn missing_root_cannot_be_listed() {
+        let scratch = ScratchDir::new("locator-missing");
+
+        assert!(matches!(
+            detect_saves_in(&scratch.path().join("missing")),
+            Err(LocateError::CannotListSaveRoot { .. })
+        ));
     }
 }

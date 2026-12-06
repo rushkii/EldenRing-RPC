@@ -51,7 +51,7 @@ What happens while `safe-watch` runs. Parts that **exist** and parts that are **
 
 ### 1. Resolve the save path (exists)
 
-- No argument: `save_locator::default_save_path()` lists `%APPDATA%\EldenRing\`, keeps the 17-digit Steam ID folders that contain `ER0000.sl2` (folders with only `.co2` are skipped), and picks the one whose save was written most recently. With more than one candidate it prints a warning on stderr. No candidate is an error that asks for a path argument. Detection only lists folders and reads metadata; it never opens a save.
+- No argument: `save_locator::detect_saves()` lists `%APPDATA%\EldenRing\`, keeps the 17-digit Steam ID folders that contain `ER0000.sl2` (folders with only `.co2` are skipped), and returns every such profile, newest save first (`DetectedSaves`, never empty). The CLI uses `newest()`; with more than one profile it prints a warning on stderr. Failures are a typed `LocateError` (`AppDataNotSet`, `CannotListSaveRoot`, `NoSaveFound`), printed as `error: ...` on stderr with exit code **1**; the message asks for a path argument. Detection only lists folders and reads metadata; it never opens a save. The GUI reuses the same function for its profile picker.
 - With an argument: the given path is used as-is (for testing).
 - Before watching, the program refuses to start (stderr `error: ...`, exit code **2**) if the temp copy folder (`%TEMP%\eldenring-rpc\`) would lie inside the save file's folder, so the copy can never land next to the original. Paths are compared after canonicalization (`temp_copy::is_inside`); a path that does not exist yet is resolved through its deepest existing ancestor, or compared as given.
 
@@ -178,7 +178,7 @@ One line per change, no embedded newlines. Shape (abbreviated, real values from 
 | `src/main.rs` | Parses CLI args, resolves the save path, wires modules together |
 | `src/cli.rs` | `parse_args`: `--output`, `--format`, `--help`/`-h`, positional save path; `USAGE` text |
 | `src/config.rs` | Save folder and file names, timing constants, temp dir name |
-| `src/save_locator.rs` | Finds the default save: Steam ID folders under `%APPDATA%\EldenRing\`, newest `ER0000.sl2` |
+| `src/save_locator.rs` | `detect_saves`: every Steam ID folder under `%APPDATA%\EldenRing\` holding an `ER0000.sl2`, newest first; typed `LocateError`. Shared by CLI and GUI |
 | `src/snapshot.rs` | `read_stable` (read-only, torn-read check, retry) and `content_hash` |
 | `src/watcher.rs` | Folder watch, event filtering, debounce, skip-if-unchanged |
 | `src/temp_copy.rs` | Writes the snapshot buffer to `%TEMP%\eldenring-rpc\ER0000.sl2`; `is_inside` guard against a copy folder inside the save folder |
