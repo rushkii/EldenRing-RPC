@@ -20,6 +20,23 @@ pub fn write_temp_copy(save_bytes: &[u8], temp_root: &Path) -> io::Result<PathBu
     Ok(copy_path)
 }
 
+/// Startup guard for CLI and GUI: the temp copy must never land next to the save.
+pub fn check_watchable(save_path: &Path, temp_root: &Path) -> Result<(), String> {
+    let save_folder = match save_path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    };
+    let copy_dir = temp_copy_dir(temp_root);
+    if is_inside(&copy_dir, save_folder) {
+        return Err(format!(
+            "the temp copy folder {} is inside the save folder {}; refusing to write there",
+            copy_dir.display(),
+            save_folder.display()
+        ));
+    }
+    Ok(())
+}
+
 /// Whether `dir` is `parent` or lies below it, after resolving both paths.
 pub fn is_inside(dir: &Path, parent: &Path) -> bool {
     resolve(dir).starts_with(resolve(parent))
@@ -113,5 +130,15 @@ mod tests {
         let modified_after = fs::metadata(&original_path).unwrap().modified().unwrap();
         assert_eq!(hash_before, hash_after);
         assert_eq!(modified_before, modified_after);
+    }
+
+    #[test]
+    fn guard_refuses_temp_inside_save_folder() {
+        let scratch = ScratchDir::new("temp_copy_guard");
+        let temp_root = scratch.path().to_path_buf();
+        let inside = temp_root.join("eldenring-rpc").join("ER0000.sl2");
+
+        assert!(check_watchable(&inside, &temp_root).is_err());
+        assert!(check_watchable(&temp_root.join("saves").join("ER0000.sl2"), &temp_root).is_ok());
     }
 }

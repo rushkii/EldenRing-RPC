@@ -1,4 +1,4 @@
-use std::{env, error::Error, io, path::Path, process};
+use std::{env, error::Error, io, process};
 
 use safe_watch::{
     app::{self, HandleOutcome},
@@ -39,17 +39,8 @@ fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
         }
     };
     let temp_root = env::temp_dir();
-    let save_folder = match save_path.parent() {
-        Some(parent) if !parent.as_os_str().is_empty() => parent,
-        _ => Path::new("."),
-    };
-    let copy_dir = temp_copy::temp_copy_dir(&temp_root);
-    if temp_copy::is_inside(&copy_dir, save_folder) {
-        eprintln!(
-            "error: the temp copy folder {} is inside the save folder {}; refusing to write there",
-            copy_dir.display(),
-            save_folder.display()
-        );
+    if let Err(message) = temp_copy::check_watchable(&save_path, &temp_root) {
+        eprintln!("error: {message}");
         process::exit(USAGE_ERROR_EXIT_CODE);
     }
     let text_template = cli_options
