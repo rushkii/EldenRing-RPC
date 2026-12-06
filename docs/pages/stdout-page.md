@@ -1,6 +1,6 @@
 # Stdout Page
 
-Shapes what the GUI prints to stdout on each save change, with the same rules as the CLI ([workflow.md §9](../workflow.md#9-output-exists)). The GUI process writes this stream so it can still be piped (`eldenring-rpc-gui | other-tool`); the page also shows the equivalent `safe-watch` command for headless use.
+Shapes what the GUI prints to stdout on each save change, with the same rules as the CLI ([workflow.md §9](../workflow.md#9-output-exists)). The GUI process writes this stream so it can still be piped (`eldenring-rpc-gui | other-tool`); the page also shows the equivalent `elden-watch` command for headless use.
 
 ## Layout
 
@@ -15,7 +15,7 @@ One entry is printed per save change. …
 ┌ Preview ─────────── 6 placeholders · 0 unknown ┐  │ PROGRESS                                           │
 │ [slot 1] Tarnished | Lv 126 | Runes 76851 | …   │  │ …  (scrolls inside the card)                       │
 │ ─────────────────────────────────────────────── │  └────────────────────────────────────────────────────┘
-│ CLI  safe-watch --format "[slot {slot}] …"  [⧉] │
+│ CLI  elden-watch --format "[slot {slot}] …" [⧉] │
 └─────────────────────────────────────────────────┘
 ```
 
@@ -26,7 +26,7 @@ Segmented control: **Text** (default), **JSON**, **Pretty JSON**, matching `--ou
 Switching to a JSON mode:
 - disables the template input (dimmed) and shows "Ignored in JSON modes. Switch to Text to use the template." as the card description;
 - swaps the preview for a JSON sample of the current save (`schema_version` 1);
-- changes the CLI line to `safe-watch --output json` / `--output pretty-json`.
+- changes the CLI line to `elden-watch --output json` / `--output pretty-json`.
 
 Clicking a placeholder chip while in a JSON mode switches back to Text and appends it.
 
@@ -73,4 +73,4 @@ When new keys are added to the formatter, they appear here with no GUI change. U
 
 ## CLI line
 
-Under a divider: "CLI" and the equivalent command (`safe-watch --format '<template>'` or `safe-watch --output json`), mono, single line with ellipsis, plus a Copy icon button. The template and path are PowerShell single-quoted literals: `$` and backticks stay literal, and `'` (plus the typographic single quotes PowerShell also treats as quotes) is doubled. An empty template stays `--format ''`. Known limit: Windows PowerShell 5.1 drops an empty argument and strips `"` inside an argument when calling a native program, so those two cases only round-trip in PowerShell 7.3+. When the GUI watches a file the CLI's own detection would not pick (a **Manual** path, or a pinned profile other than the most active one), the quoted save path is appended (`SaveSource::cli_save_path`): shown with the Steam ID masked, copied with the real path.
+Under a divider: "CLI" and the equivalent command (`elden-watch --format '<template>'` or `elden-watch --output json`), mono, single line with ellipsis, plus a Copy icon button. The template and path are PowerShell single-quoted literals: `$` and backticks stay literal, and `'` (plus the typographic single quotes PowerShell also treats as quotes) is doubled. An empty template stays `--format ''`. Known limit: Windows PowerShell 5.1 drops an empty argument and strips `"` inside an argument when calling a native program, so those two cases only round-trip in PowerShell 7.3+. When the GUI watches a file the CLI's own detection would not pick (a **Manual** path, or a pinned profile other than the most active one), the quoted save path is appended (`SaveSource::cli_save_path`): shown with the Steam ID masked, copied with the real path.

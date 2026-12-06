@@ -1,10 +1,6 @@
 use std::{env, process};
 
-use gpui_kit::{
-    component::TitleBar,
-    gpui::{px, size, App, AppContext as _, Bounds, WindowBounds, WindowOptions},
-};
-use safe_watch::{
+use elden_watch::{
     gui::{
         fonts::register_bundled_fonts,
         settings::{load_settings, settings_path},
@@ -12,6 +8,10 @@ use safe_watch::{
         workspace::{bind_workspace_keys, Workspace, WorkspacePaths},
     },
     save_locator::default_save_root,
+};
+use gpui_kit::{
+    component::TitleBar,
+    gpui::{px, size, App, AppContext as _, Bounds, WindowBounds, WindowOptions},
 };
 
 const DEFAULT_WINDOW_SIZE: (f32, f32) = (1280., 820.);

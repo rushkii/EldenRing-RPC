@@ -1,9 +1,9 @@
 [package]
-name = "safe-watch"
+name = "elden-watch"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.91"
-default-run = "safe-watch"
+default-run = "elden-watch"
 
 [dependencies]
 notify = "6"
@@ -34,7 +34,7 @@ gui = [
 ]
 
 [[bin]]
-name = "safe-watch"
+name = "elden-watch"
 path = "src/main.rs"
 
 [[bin]]

@@ -1,8 +1,8 @@
 use crate::output::OutputMode;
 
-const CLI_NAME: &str = "safe-watch";
+const CLI_NAME: &str = "elden-watch";
 
-/// The `safe-watch` command that prints what the GUI prints, as one PowerShell line.
+/// The `elden-watch` command that prints what the GUI prints, as one PowerShell line.
 /// `save_path` is given only when auto-detection would pick another file.
 pub fn cli_command(
     output_mode: OutputMode,
@@ -51,11 +51,11 @@ mod tests {
     fn a_non_default_save_is_passed_as_the_path_argument() {
         assert_eq!(
             cli_command(OutputMode::Text, "{name}", Some(r"D:\Saves $1\ER0000.sl2")),
-            r"safe-watch --format '{name}' 'D:\Saves $1\ER0000.sl2'"
+            r"elden-watch --format '{name}' 'D:\Saves $1\ER0000.sl2'"
         );
         assert_eq!(
             cli_command(OutputMode::Json, "{name}", Some(r"D:\Kii's\ER0000.sl2")),
-            r"safe-watch --output json 'D:\Kii''s\ER0000.sl2'"
+            r"elden-watch --output json 'D:\Kii''s\ER0000.sl2'"
         );
     }
 
@@ -63,7 +63,7 @@ mod tests {
     fn smart_single_quotes_are_doubled_because_powershell_treats_them_as_quotes() {
         assert_eq!(
             cli_command(OutputMode::Text, "\u{2018}a\u{2019}\u{201A}\u{201B}", None),
-            "safe-watch --format '\u{2018}\u{2018}a\u{2019}\u{2019}\u{201A}\u{201A}\u{201B}\u{201B}'"
+            "elden-watch --format '\u{2018}\u{2018}a\u{2019}\u{2019}\u{201A}\u{201A}\u{201B}\u{201B}'"
         );
     }
 
@@ -71,7 +71,7 @@ mod tests {
     fn an_empty_template_keeps_its_empty_argument() {
         assert_eq!(
             cli_command(OutputMode::Text, "", None),
-            "safe-watch --format ''"
+            "elden-watch --format ''"
         );
     }
 
@@ -79,15 +79,15 @@ mod tests {
     fn cli_line_quotes_for_powershell() {
         assert_eq!(
             cli_command(OutputMode::Text, "a \"b\" $c `d it's", None),
-            "safe-watch --format 'a \"b\" $c `d it''s'"
+            "elden-watch --format 'a \"b\" $c `d it''s'"
         );
         assert_eq!(
             cli_command(OutputMode::Json, "{name}", None),
-            "safe-watch --output json"
+            "elden-watch --output json"
         );
         assert_eq!(
             cli_command(OutputMode::PrettyJson, "{name}", None),
-            "safe-watch --output pretty-json"
+            "elden-watch --output pretty-json"
         );
     }
 
