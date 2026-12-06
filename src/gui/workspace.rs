@@ -8,9 +8,9 @@ use futures::StreamExt as _;
 use gpui_kit::{
     component::{h_flex, v_flex, ActiveTheme},
     gpui::{
-        actions, App, AppContext as _, Context, Entity, FocusHandle, Focusable, InteractiveElement,
-        IntoElement, KeyBinding, ParentElement, PathPromptOptions, Render, Styled, Subscription,
-        Task, Window,
+        actions, App, AppContext as _, ClickEvent, Context, Entity, FocusHandle, Focusable,
+        InteractiveElement, IntoElement, KeyBinding, ParentElement, PathPromptOptions, Render,
+        Styled, Subscription, Task, Window,
     },
 };
 
@@ -19,6 +19,7 @@ use crate::{
     gui::{
         app_state::{AppState, Page},
         pages::{
+            discord::discord_page,
             settings::{FontSettingsChanged, SettingsPage},
             stdout::{StdoutPage, StdoutSettingsChanged},
         },
@@ -39,7 +40,13 @@ use crate::{
 
 actions!(
     eldenring_rpc,
-    [ShowStdout, ShowSettings, BrowseSave, DetectSave]
+    [
+        ShowStdout,
+        ShowDiscord,
+        ShowSettings,
+        BrowseSave,
+        DetectSave
+    ]
 );
 
 const KEY_CONTEXT: &str = "Workspace";
@@ -52,6 +59,7 @@ const SETTINGS_SAVE_DEBOUNCE: Duration = Duration::from_millis(500);
 pub fn bind_workspace_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("ctrl-1", ShowStdout, Some(KEY_CONTEXT)),
+        KeyBinding::new("ctrl-2", ShowDiscord, Some(KEY_CONTEXT)),
         KeyBinding::new("ctrl-,", ShowSettings, Some(KEY_CONTEXT)),
         KeyBinding::new("ctrl-o", BrowseSave, Some(KEY_CONTEXT)),
         KeyBinding::new("ctrl-r", DetectSave, Some(KEY_CONTEXT)),
@@ -157,6 +165,22 @@ impl Workspace {
 
     fn show_stdout(&mut self, _: &ShowStdout, _: &mut Window, cx: &mut Context<Self>) {
         self.show_page(Page::Stdout, cx);
+    }
+
+    fn show_discord(&mut self, _: &ShowDiscord, _: &mut Window, cx: &mut Context<Self>) {
+        self.show_page(Page::Discord, cx);
+    }
+
+    /// A click handler that switches to `page`, for the sidebar and status bar.
+    fn page_opener(
+        &self,
+        page: Page,
+        cx: &Context<Self>,
+    ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + Clone + 'static {
+        let workspace = cx.entity().downgrade();
+        move |_, _, cx| {
+            let _ = workspace.update(cx, |workspace, cx| workspace.show_page(page, cx));
+        }
     }
 
     fn show_settings(&mut self, _: &ShowSettings, _: &mut Window, cx: &mut Context<Self>) {
@@ -350,22 +374,15 @@ impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.state.read(cx);
         let save_bar_focus = self.save_bar.focus_handle(cx);
-        let workspace = cx.entity().downgrade();
-        let open_stdout = move |_: &_, window: &mut Window, cx: &mut App| {
-            let _ = workspace.update(cx, |workspace, cx| {
-                workspace.show_stdout(&ShowStdout, window, cx)
-            });
-        };
-        let workspace = cx.entity().downgrade();
-        let open_settings = move |_: &_, window: &mut Window, cx: &mut App| {
-            let _ = workspace.update(cx, |workspace, cx| {
-                workspace.show_settings(&ShowSettings, window, cx)
-            });
-        };
-        let sidebar = sidebar(state, open_stdout, open_settings, cx);
+        let open_stdout = self.page_opener(Page::Stdout, cx);
+        let open_discord = self.page_opener(Page::Discord, cx);
+        let open_settings = self.page_opener(Page::Settings, cx);
+        let open_discord_from_status = self.page_opener(Page::Discord, cx);
+        let sidebar = sidebar(state, open_stdout, open_discord, open_settings, cx);
         let status_bar = status_bar(
             state,
             move |_, window, cx| save_bar_focus.focus(window, cx),
+            open_discord_from_status,
             cx,
         );
         let theme = cx.theme();
@@ -373,6 +390,7 @@ impl Render for Workspace {
             .key_context(KEY_CONTEXT)
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(Self::show_stdout))
+            .on_action(cx.listener(Self::show_discord))
             .on_action(cx.listener(Self::show_settings))
             .on_action(cx.listener(Self::browse))
             .on_action(cx.listener(Self::detect_again))
@@ -390,6 +408,7 @@ impl Render for Workspace {
                     .child(self.save_bar.clone())
                     .child(match state.page {
                         Page::Stdout => self.stdout_page.clone().into_any_element(),
+                        Page::Discord => discord_page(cx).into_any_element(),
                         Page::Settings => self.settings_page.clone().into_any_element(),
                     })
                     .child(status_bar),

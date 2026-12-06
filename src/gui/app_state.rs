@@ -9,6 +9,7 @@ use crate::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
     Stdout,
+    Discord,
     Settings,
 }
 

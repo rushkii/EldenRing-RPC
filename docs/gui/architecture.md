@@ -62,7 +62,7 @@ Settings (`StdoutSettings`, `FontSettings`, `DiscordSettings`, manual save path,
 | `src/gui/save_feed.rs` | Background thread running `watcher::watch_file_until` + `pipeline::SaveProcessor`, sending `SaveEvent`s over a channel; stops on drop |
 | `src/gui/stdout_sink.rs` | Writes one entry per change to stdout; a closed pipe stops writes, not the GUI |
 | `src/gui/cli_line.rs` | The equivalent `safe-watch` command line shown on the Stdout page |
-| `src/gui/pages/stdout.rs`, `pages/discord.rs` | The two pages (Discord: Part 2) |
+| `src/gui/pages/stdout.rs`, `pages/discord.rs` | The two pages; `discord.rs` is a "Not available yet" placeholder until Part 2, so the sidebar item, `Ctrl+2`, and the status bar's Discord text lead somewhere |
 | `src/gui/pages/stdout_model.rs` | GPUI-free Stdout page logic: tab index, placeholder counts, unknown alert, filter |
 | `src/gui/widgets/placeholder_chip.rs` | `{key}` + value chip |
 | `src/gui/theme.rs` | Tokens from [design-tokens.md](design-tokens.md) |

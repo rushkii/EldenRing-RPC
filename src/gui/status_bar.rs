@@ -55,6 +55,7 @@ pub fn local_clock_time(moment: SystemTime) -> String {
 pub fn status_bar(
     state: &AppState,
     on_watcher_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    on_discord_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     cx: &App,
 ) -> impl IntoElement {
     let theme = cx.theme();
@@ -83,7 +84,13 @@ pub fn status_bar(
                 .child(div().size(px(STATUS_DOT_SIZE)).rounded_full().bg(dot_color))
                 .child(text),
         )
-        .child(DISCORD_STATUS_PLACEHOLDER)
+        .child(
+            div()
+                .id("discord-status")
+                .cursor_pointer()
+                .on_click(on_discord_click)
+                .child(DISCORD_STATUS_PLACEHOLDER),
+        )
 }
 
 #[cfg(test)]

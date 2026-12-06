@@ -25,6 +25,7 @@ const NO_CHARACTER: &str = "No active character";
 pub fn sidebar(
     state: &AppState,
     on_open_stdout: impl Fn(&ClickEvent, &mut Window, &mut App) + Clone + 'static,
+    on_open_discord: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     on_open_settings: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     cx: &App,
 ) -> impl IntoElement {
@@ -67,9 +68,9 @@ pub fn sidebar(
                     "menu-discord",
                     IconName::Radio,
                     "Discord",
-                    false,
+                    page == Page::Discord,
                     Some("Offline"),
-                    None::<fn(&ClickEvent, &mut Window, &mut App)>,
+                    Some(on_open_discord),
                     cx,
                 )),
         )

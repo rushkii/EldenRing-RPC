@@ -1,5 +1,7 @@
 # Discord Page
 
+Status: **not implemented** (Part 2). Until then the page shows a "Not available yet" card (`src/gui/pages/discord.rs`); the sidebar item, `Ctrl+2`, and the status bar's "Discord · Offline" all open it.
+
 Discord Rich Presence driven by the save. The field set follows CustomRP (<https://www.customrp.xyz/>); the difference is that every text field accepts the Stdout `{placeholders}` and is re-resolved on each save change.
 
 ## Layout
