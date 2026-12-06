@@ -10,7 +10,7 @@ use gpui_kit::{
         v_flex, ActiveTheme, Sizable as _,
     },
     gpui::{
-        div, px, AnyElement, App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter,
+        div, px, AnyElement, AppContext as _, ClipboardItem, Context, Entity, EventEmitter,
         FontWeight, HighlightStyle, InteractiveElement, IntoElement, ParentElement, Render,
         SharedString, Styled, StyledText, Subscription, UnderlineStyle, Window,
     },
@@ -25,7 +25,10 @@ use crate::{
             unknown_placeholder_alert, with_placeholder_appended, OUTPUT_MODES,
         },
         theme::AppColors,
-        widgets::placeholder_chip::placeholder_chip,
+        widgets::{
+            card::{card, card_title, page_header},
+            placeholder_chip::placeholder_chip,
+        },
     },
     output::{
         json::{save_changed_json, JsonStyle},
@@ -135,30 +138,12 @@ impl StdoutPage {
     }
 
     fn header(&self, output_mode: OutputMode, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
         let page = cx.entity().downgrade();
         h_flex()
             .items_start()
             .justify_between()
             .gap(px(16.))
-            .child(
-                v_flex()
-                    .gap(px(4.))
-                    .min_w_0()
-                    .child(
-                        div()
-                            .text_size(px(18.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(theme.foreground)
-                            .child("Stdout"),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(theme.muted_foreground)
-                            .child(PAGE_DESCRIPTION),
-                    ),
-            )
+            .child(page_header("Stdout", PAGE_DESCRIPTION, cx))
             .child(
                 TabBar::new("output-mode")
                     .segmented()
@@ -178,7 +163,7 @@ impl StdoutPage {
             .child(
                 h_flex()
                     .justify_between()
-                    .child(card_title("Template", &theme))
+                    .child(card_title("Template", cx))
                     .child(
                         Button::new("reset-template")
                             .small()
@@ -264,7 +249,7 @@ impl StdoutPage {
             .child(
                 h_flex()
                     .justify_between()
-                    .child(card_title("Preview", &theme))
+                    .child(card_title("Preview", cx))
                     .children(meta.map(|meta| {
                         div()
                             .text_size(px(12.))
@@ -359,7 +344,7 @@ impl StdoutPage {
             .child(
                 v_flex()
                     .gap(px(2.))
-                    .child(card_title("Placeholders", &theme))
+                    .child(card_title("Placeholders", cx))
                     .child(
                         div()
                             .text_size(px(12.))
@@ -415,25 +400,6 @@ impl Render for StdoutPage {
                     ),
             )
     }
-}
-
-fn card(cx: &App) -> gpui_kit::gpui::Div {
-    let colors = AppColors::global(cx);
-    v_flex()
-        .p(px(16.))
-        .gap(px(12.))
-        .rounded(colors.card_radius)
-        .border_1()
-        .border_color(colors.card_border)
-        .bg(colors.card)
-}
-
-fn card_title(title: &'static str, theme: &gpui_kit::component::Theme) -> impl IntoElement {
-    div()
-        .text_size(px(14.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(theme.foreground)
-        .child(title)
 }
 
 fn muted_mono(text: &'static str, theme: &gpui_kit::component::Theme) -> AnyElement {

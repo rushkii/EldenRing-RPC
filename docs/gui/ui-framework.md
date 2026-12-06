@@ -64,6 +64,8 @@ Bundle the fonts with the binary (`cx.text_system().add_fonts(...)`), so the loo
 
 Both are under the SIL Open Font License; keep their license files next to the font files.
 
+As built: `assets/fonts/inter/` (Inter 4.1: Regular, Medium, SemiBold) and `assets/fonts/jetbrains-mono/` (JetBrains Mono 2.304: Regular, Medium), each with its `OFL.txt`, embedded by `gui::fonts::register_bundled_fonts`. The user can swap either family for an installed font on the Settings page ([settings-page.md](../pages/settings-page.md)).
+
 ## Binary layout
 
 Keep the CLI and the GUI as two binaries over one library, so the CLI stays dependency-light:

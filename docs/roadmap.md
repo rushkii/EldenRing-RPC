@@ -43,6 +43,7 @@ Design: [gui/README.md](gui/README.md). Status: **in progress** (Part 1: shell, 
 - [x] Save file bar on top of `save_locator` (profile picker, manual path, states)
 - [x] Settings file (`%APPDATA%\eldenring-rpc\settings.json`, see `rules.md` §1.5)
 - [x] Stdout page
+- [x] Bundled fonts (Inter, JetBrains Mono) + Settings page to choose installed fonts
 - [ ] Discord IPC client + Discord page
 
 ## Next (separate projects)

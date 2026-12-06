@@ -58,6 +58,7 @@ See [sidebar.md](sidebar.md). 220 px, full height.
 | Keys | Action |
 |---|---|
 | `Ctrl+1` / `Ctrl+2` | Stdout / Discord page |
+| `Ctrl+,` | Settings page |
 | `Ctrl+O` | Browse for a save file |
 | `Ctrl+R` | Detect the save again |
 | `Ctrl+Enter` | Update presence (Discord page) |

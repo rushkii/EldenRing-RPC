@@ -35,13 +35,14 @@ struct AppState {
     save: Option<ParsedSave>,         // last good parse
     active_slot: Option<usize>,
     stdout: StdoutSettings,           // mode, template
+    fonts: FontSettings,              // interface + monospace family
     discord: DiscordSettings,         // every field on the Discord page
     discord_status: DiscordStatus,    // Offline | Connecting | Connected { user } | Error { code, message }
     page: Page,                       // Stdout | Discord
 }
 ```
 
-Settings (`StdoutSettings`, `DiscordSettings`, manual save path, selected profile) persist; runtime fields do not.
+Settings (`StdoutSettings`, `FontSettings`, `DiscordSettings`, manual save path, selected profile) persist; runtime fields do not.
 
 ## Modules
 
@@ -51,6 +52,9 @@ Settings (`StdoutSettings`, `DiscordSettings`, manual save path, selected profil
 | `src/gui/app_state.rs` | `AppState` and its update functions |
 | `src/gui/save_source.rs` | `SaveSource` states on top of the shared `save_locator::detect_saves` (manual path, profile choice); no detection code of its own ([save-path-bar.md](../ui/save-path-bar.md)) |
 | `src/gui/settings.rs` | Load/save settings JSON |
+| `src/gui/fonts.rs` | Bundled fonts (`register_bundled_fonts`), font choices and the fallback for an uninstalled family |
+| `src/gui/pages/settings.rs` | Settings page (fonts) |
+| `src/gui/widgets/card.rs` | Card, card title, and page header shared by the pages |
 | `src/gui/workspace.rs` | Root view: layout regions, key bindings, save feed lifecycle, settings persistence, 2 s save-presence check |
 | `src/gui/save_bar.rs`, `sidebar.rs`, `status_bar.rs`, `window_controls.rs` | Layout regions ([layout.md](../ui/layout.md)); window controls replace the native title bar |
 | `src/gui/widgets/` | Small shared widgets (badges) |

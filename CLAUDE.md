@@ -10,7 +10,7 @@ Rust (crate `safe-watch`, edition 2021, dependencies: `notify 6`, `md-5`, `serde
 - Status and phases: `docs/roadmap.md`.
 - Program flow: `docs/workflow.md`.
 - Parser design: `docs/superpowers/specs/2026-12-05-save-parser-design.md`.
-- GUI design (GPUI, not implemented yet): `docs/gui/`, `docs/ui/`, `docs/pages/`.
+- GUI (GPUI, behind the `gui` feature; Part 1 implemented, Discord is Part 2): code in `src/gui/` + `src/bin/gui.rs`, bundled fonts in `assets/fonts/`; design in `docs/gui/`, `docs/ui/`, `docs/pages/`.
 
 ## Rules that must never be broken
 
@@ -43,6 +43,7 @@ cargo run -- --output json     # NDJSON, one object per change
 cargo run -- --output pretty-json   # same JSON, multi-line, for humans
 cargo run -- --format "{name} Lv {level}"   # custom text template
 cargo run -- --help            # usage on stdout, exit 0
+cargo run --features gui --bin eldenring-rpc-gui   # the GUI
 cargo test
 cargo fmt; cargo clippy
 ```

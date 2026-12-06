@@ -1,6 +1,10 @@
 //! Dark shadcn `zinc` tokens from `docs/gui/design-tokens.md`. The only place
 //! colors are written.
 
+use crate::gui::{
+    fonts::{installed_font_families, resolve_font_family, BUNDLED_MONO_FONT, BUNDLED_UI_FONT},
+    settings::FontSettings,
+};
 use gpui_kit::{
     component::{Theme, ThemeMode},
     gpui::{px, rgb, rgba, App, Global, Hsla, Pixels},
@@ -34,8 +38,6 @@ const WARNING_TINT: u32 = 0xfbbf241f;
 
 const BASE_RADIUS: f32 = 10.;
 const CONTROL_RADIUS: f32 = 8.;
-pub const UI_FONT_FAMILY: &str = "Segoe UI";
-pub const MONO_FONT_FAMILY: &str = "Cascadia Mono";
 
 /// Tokens with no `gpui-component` theme field.
 pub struct AppColors {
@@ -74,8 +76,6 @@ fn translucent(hex_with_alpha: u32) -> Hsla {
 pub fn apply_dark_theme(cx: &mut App) {
     Theme::change(ThemeMode::Dark, None, cx);
     Theme::update(cx, |theme| {
-        theme.font_family = UI_FONT_FAMILY.into();
-        theme.mono_font_family = MONO_FONT_FAMILY.into();
         theme.font_size = px(12.);
         theme.radius = px(CONTROL_RADIUS);
         theme.radius_lg = px(BASE_RADIUS);
@@ -167,4 +167,16 @@ pub fn apply_dark_theme(cx: &mut App) {
         control_radius: px(CONTROL_RADIUS),
         card_radius: px(BASE_RADIUS),
     });
+}
+
+/// Uses the chosen families, or the bundled ones when a choice is no longer installed.
+pub fn apply_fonts(fonts: &FontSettings, cx: &mut App) {
+    let installed = installed_font_families(cx);
+    let ui_font = resolve_font_family(&fonts.ui_font_family, BUNDLED_UI_FONT, &installed);
+    let mono_font = resolve_font_family(&fonts.mono_font_family, BUNDLED_MONO_FONT, &installed);
+    Theme::update(cx, |theme| {
+        theme.font_family = ui_font.into();
+        theme.mono_font_family = mono_font.into();
+    });
+    cx.refresh_windows();
 }

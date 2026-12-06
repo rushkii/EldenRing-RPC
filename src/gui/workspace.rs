@@ -18,7 +18,10 @@ use crate::{
     app::{error_entry, format_entry},
     gui::{
         app_state::{AppState, Page},
-        pages::stdout::{StdoutPage, StdoutSettingsChanged},
+        pages::{
+            settings::{FontSettingsChanged, SettingsPage},
+            stdout::{StdoutPage, StdoutSettingsChanged},
+        },
         save_bar::{SaveBar, SaveBarEvent},
         save_feed::{SaveEvent, SaveFeed},
         save_source::resolve_save_source,
@@ -26,13 +29,17 @@ use crate::{
         sidebar::sidebar,
         status_bar::status_bar,
         stdout_sink::StdoutSink,
+        theme::apply_fonts,
         window_controls::window_controls_row,
     },
     save_locator::{detect_saves_in, LocateError},
     temp_copy::check_watchable,
 };
 
-actions!(eldenring_rpc, [ShowStdout, BrowseSave, DetectSave]);
+actions!(
+    eldenring_rpc,
+    [ShowStdout, ShowSettings, BrowseSave, DetectSave]
+);
 
 const KEY_CONTEXT: &str = "Workspace";
 /// The watcher only reacts to writes, so a deleted save is noticed by polling
@@ -44,6 +51,7 @@ const SETTINGS_SAVE_DEBOUNCE: Duration = Duration::from_millis(500);
 pub fn bind_workspace_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("ctrl-1", ShowStdout, Some(KEY_CONTEXT)),
+        KeyBinding::new("ctrl-,", ShowSettings, Some(KEY_CONTEXT)),
         KeyBinding::new("ctrl-o", BrowseSave, Some(KEY_CONTEXT)),
         KeyBinding::new("ctrl-r", DetectSave, Some(KEY_CONTEXT)),
     ]);
@@ -61,6 +69,7 @@ pub struct Workspace {
     paths: WorkspacePaths,
     save_bar: Entity<SaveBar>,
     stdout_page: Entity<StdoutPage>,
+    settings_page: Entity<SettingsPage>,
     pending_settings_save: Option<Task<()>>,
     feed: Option<SaveFeed>,
     feed_task: Option<Task<()>>,
@@ -81,11 +90,20 @@ impl Workspace {
         let state = cx.new(|_| AppState::new(save_source, settings));
         let save_bar = cx.new(|cx| SaveBar::new(state.clone(), window, cx));
         let stdout_page = cx.new(|cx| StdoutPage::new(state.clone(), window, cx));
+        let settings_page = cx.new(|cx| SettingsPage::new(state.clone(), window, cx));
         let subscriptions = vec![
             cx.subscribe_in(&save_bar, window, Self::on_save_bar_event),
             cx.subscribe(
                 &stdout_page,
                 |workspace, _, _: &StdoutSettingsChanged, cx| workspace.schedule_settings_save(cx),
+            ),
+            cx.subscribe(
+                &settings_page,
+                |workspace, _, _: &FontSettingsChanged, cx| {
+                    let fonts = workspace.state.read(cx).settings.fonts.clone();
+                    apply_fonts(&fonts, cx);
+                    workspace.schedule_settings_save(cx)
+                },
             ),
         ];
         let presence_task = cx.spawn(async move |workspace, cx| loop {
@@ -106,6 +124,7 @@ impl Workspace {
             paths,
             save_bar,
             stdout_page,
+            settings_page,
             pending_settings_save: None,
             feed: None,
             feed_task: None,
@@ -134,10 +153,19 @@ impl Workspace {
     }
 
     fn show_stdout(&mut self, _: &ShowStdout, _: &mut Window, cx: &mut Context<Self>) {
+        self.show_page(Page::Stdout, cx);
+    }
+
+    fn show_settings(&mut self, _: &ShowSettings, _: &mut Window, cx: &mut Context<Self>) {
+        self.show_page(Page::Settings, cx);
+    }
+
+    fn show_page(&mut self, page: Page, cx: &mut Context<Self>) {
         self.state.update(cx, |state, cx| {
-            state.page = Page::Stdout;
+            state.page = page;
             cx.notify();
         });
+        cx.notify();
     }
 
     fn browse(&mut self, _: &BrowseSave, _: &mut Window, cx: &mut Context<Self>) {
@@ -330,7 +358,13 @@ impl Render for Workspace {
                 workspace.show_stdout(&ShowStdout, window, cx)
             });
         };
-        let sidebar = sidebar(state, open_stdout, cx);
+        let workspace = cx.entity().downgrade();
+        let open_settings = move |_: &_, window: &mut Window, cx: &mut App| {
+            let _ = workspace.update(cx, |workspace, cx| {
+                workspace.show_settings(&ShowSettings, window, cx)
+            });
+        };
+        let sidebar = sidebar(state, open_stdout, open_settings, cx);
         let status_bar = status_bar(
             state,
             move |_, window, cx| save_bar_focus.focus(window, cx),
@@ -341,6 +375,7 @@ impl Render for Workspace {
             .key_context(KEY_CONTEXT)
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(Self::show_stdout))
+            .on_action(cx.listener(Self::show_settings))
             .on_action(cx.listener(Self::browse))
             .on_action(cx.listener(Self::detect_again))
             .size_full()
@@ -356,7 +391,8 @@ impl Render for Workspace {
                     .child(window_controls_row(window, cx))
                     .child(self.save_bar.clone())
                     .child(match state.page {
-                        Page::Stdout => self.stdout_page.clone(),
+                        Page::Stdout => self.stdout_page.clone().into_any_element(),
+                        Page::Settings => self.settings_page.clone().into_any_element(),
                     })
                     .child(status_bar),
             )

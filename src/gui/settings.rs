@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     config::TEMP_COPY_DIR_NAME,
+    gui::fonts::{BUNDLED_MONO_FONT, BUNDLED_UI_FONT},
     output::{text::DEFAULT_TEXT_TEMPLATE, OutputMode},
     temp_copy::is_inside,
 };
@@ -31,10 +32,27 @@ impl Default for StdoutSettings {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FontSettings {
+    pub ui_font_family: String,
+    pub mono_font_family: String,
+}
+
+impl Default for FontSettings {
+    fn default() -> Self {
+        Self {
+            ui_font_family: BUNDLED_UI_FONT.to_string(),
+            mono_font_family: BUNDLED_MONO_FONT.to_string(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GuiSettings {
     pub stdout: StdoutSettings,
+    pub fonts: FontSettings,
     pub manual_save_path: Option<PathBuf>,
     pub selected_profile: Option<PathBuf>,
 }
@@ -116,7 +134,10 @@ mod tests {
     use std::fs;
 
     use super::*;
-    use crate::test_scratch::ScratchDir;
+    use crate::{
+        gui::fonts::{BUNDLED_MONO_FONT, BUNDLED_UI_FONT},
+        test_scratch::ScratchDir,
+    };
 
     #[test]
     fn missing_file_gives_defaults() {
@@ -168,6 +189,19 @@ mod tests {
             Err(SettingsError::InsideSaveFolder { .. })
         ));
         assert!(!save_root.exists());
+    }
+
+    #[test]
+    fn older_file_without_fonts_gets_bundled_fonts() {
+        let scratch = ScratchDir::new("settings_without_fonts");
+        let path = scratch.path().join("settings.json");
+        fs::write(&path, br#"{"stdout": {"output_mode": "json"}}"#).unwrap();
+
+        let settings = load_settings(&path);
+
+        assert_eq!(settings.stdout.output_mode, OutputMode::Json);
+        assert_eq!(settings.fonts.ui_font_family, BUNDLED_UI_FONT);
+        assert_eq!(settings.fonts.mono_font_family, BUNDLED_MONO_FONT);
     }
 
     #[test]

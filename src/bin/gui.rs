@@ -6,8 +6,9 @@ use gpui_kit::{
 };
 use safe_watch::{
     gui::{
+        fonts::register_bundled_fonts,
         settings::{load_settings, settings_path},
-        theme::apply_dark_theme,
+        theme::{apply_dark_theme, apply_fonts},
         workspace::{bind_workspace_keys, Workspace, WorkspacePaths},
     },
     save_locator::default_save_root,
@@ -33,6 +34,8 @@ fn main() {
         .run(move |cx: &mut App| {
             gpui_kit::init(cx);
             apply_dark_theme(cx);
+            register_bundled_fonts(cx);
+            apply_fonts(&settings.fonts, cx);
             bind_workspace_keys(cx);
             let bounds = Bounds::centered(
                 None,

@@ -8,7 +8,11 @@ use gpui_kit::{
 };
 
 use crate::{
-    gui::{app_state::AppState, theme::AppColors, widgets::badge::status_badge},
+    gui::{
+        app_state::{AppState, Page},
+        theme::AppColors,
+        widgets::badge::status_badge,
+    },
     output::text::resolved_value,
 };
 
@@ -21,9 +25,11 @@ const NO_CHARACTER: &str = "No active character";
 pub fn sidebar(
     state: &AppState,
     on_open_stdout: impl Fn(&ClickEvent, &mut Window, &mut App) + Clone + 'static,
+    on_open_settings: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     cx: &App,
 ) -> impl IntoElement {
     let theme = cx.theme();
+    let page = state.page;
     v_flex()
         .w(px(SIDEBAR_WIDTH))
         .h_full()
@@ -52,7 +58,7 @@ pub fn sidebar(
                     "menu-stdout",
                     IconName::SquareTerminal,
                     "Stdout",
-                    true,
+                    page == Page::Stdout,
                     None,
                     Some(on_open_stdout.clone()),
                     cx,
@@ -68,6 +74,15 @@ pub fn sidebar(
                 )),
         )
         .child(div().flex_1())
+        .child(menu_button(
+            "menu-settings",
+            IconName::Settings,
+            "Settings",
+            page == Page::Settings,
+            None,
+            Some(on_open_settings),
+            cx,
+        ))
         .child(character_card(state, on_open_stdout, cx))
 }
 

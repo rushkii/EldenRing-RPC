@@ -14,6 +14,7 @@ Outputs                    group label (11 px, muted_foreground)
 
                            flexible space
 
+⚙  Settings                menu button (Ctrl+,)
 [T] Tarnished              footer: active character
     Slot 1 · Lv 126 · 63h 48m
 ```
@@ -31,6 +32,7 @@ Width 220 px, full window height, background `sidebar`, right `border`, padding 
 |---|---|---|
 | Stdout | `terminal` | none |
 | Discord | `radio` | badge on the right with the Discord state word: Connected (`success`), Connecting (`warning`), Offline (`muted`), Error (`destructive`) |
+| Settings | `settings` | pinned above the character card; opens [settings-page.md](../pages/settings-page.md) |
 
 The Discord brand logo is not used.
 
