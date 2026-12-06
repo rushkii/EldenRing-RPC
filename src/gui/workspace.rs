@@ -19,7 +19,6 @@ use crate::{
     discord::detect::running_discord_pipe,
     gui::{
         app_state::{AppState, Page},
-        discord_status::DiscordStatus,
         pages::{
             discord::discord_page,
             settings::{FontSettingsChanged, SettingsPage},
@@ -164,11 +163,8 @@ impl Workspace {
                 .background_executor()
                 .spawn(async { running_discord_pipe() })
                 .await;
-            let discord = DiscordStatus::from_pipe(pipe);
             if workspace
-                .update(cx, |workspace, cx| {
-                    workspace.set_discord_status(discord, cx)
-                })
+                .update(cx, |workspace, cx| workspace.set_discord_status(pipe, cx))
                 .is_err()
             {
                 break;
@@ -216,7 +212,8 @@ impl Workspace {
         self.show_page(Page::Stdout, cx);
     }
 
-    fn set_discord_status(&mut self, discord: DiscordStatus, cx: &mut Context<Self>) {
+    fn set_discord_status(&mut self, pipe: Option<u8>, cx: &mut Context<Self>) {
+        let discord = self.state.read(cx).discord.clone().with_detection(pipe);
         if self.state.read(cx).discord == discord {
             return;
         }
@@ -491,7 +488,7 @@ impl Render for Workspace {
                     .child(self.save_bar.clone())
                     .child(match state.page {
                         Page::Stdout => self.stdout_page.clone().into_any_element(),
-                        Page::Discord => discord_page(state.discord, cx).into_any_element(),
+                        Page::Discord => discord_page(&state.discord, cx).into_any_element(),
                         Page::Settings => self.settings_page.clone().into_any_element(),
                     })
                     .child(status_bar),

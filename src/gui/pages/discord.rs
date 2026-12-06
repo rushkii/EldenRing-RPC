@@ -21,11 +21,18 @@ const CONTENT_MAX_WIDTH: f32 = 720.;
 
 /// Placeholder until the Discord IPC client and editor (Part 2) exist, so the
 /// sidebar item leads somewhere instead of doing nothing.
-pub fn discord_page(discord: DiscordStatus, cx: &App) -> impl IntoElement {
+pub fn discord_page(discord: &DiscordStatus, cx: &App) -> impl IntoElement {
     let detail = match discord {
         DiscordStatus::Running { pipe } => {
             format!("Discord is running (found on discord-ipc-{pipe}).")
         }
+        DiscordStatus::Connecting { pipe } => {
+            format!("Connecting to Discord on discord-ipc-{pipe}.")
+        }
+        DiscordStatus::Connected { user, .. } => {
+            format!("Connected as {}.", user.display_name())
+        }
+        DiscordStatus::Error { message, .. } => message.clone(),
         DiscordStatus::Offline => OFFLINE_DETAIL.to_string(),
     };
     let theme = cx.theme();
