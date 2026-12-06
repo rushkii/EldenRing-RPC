@@ -8,7 +8,7 @@ Shapes what the GUI prints to stdout on each save change, with the same rules as
 Stdout                                              [ Text | JSON | Pretty JSON ]
 One entry is printed per save change. …
 
-┌ Template ─────────────────── [Reset to default] ┐  ┌ Placeholders   57 keys · values from the active slot ┐
+┌ Template ─────────────────── [Reset to default] ┐  ┌ Placeholders   49 keys · values from the active slot ┐
 │ [slot {slot}] {name} | Lv {level} | …           │  │ [Filter, e.g. hp or bless              ]          │
 │ Click a placeholder to append it. …             │  │ IDENTITY                                           │
 └─────────────────────────────────────────────────┘  │ [{slot}|1] [{name}|Tarnished] [{level}|126] …     │
@@ -44,7 +44,7 @@ The reference the user asked for: every key, grouped, with its current value.
 
 - Header: "Placeholders" and "N keys · values from the active slot".
 - Filter input: substring match on the key; groups with no match are hidden.
-- Groups, in this order, from the text formatter's own key list (`output::text`, exported as one constant so CLI and GUI cannot drift):
+- Groups, in this order, from the text formatter's own key list (`output::text::PLACEHOLDER_GROUPS`, 49 keys today, so CLI and GUI cannot drift; the header count is computed from it):
 
 | Group | Keys |
 |---|---|
@@ -64,7 +64,7 @@ When new keys are added to the formatter, they appear here with no GUI change. U
 
 ## Preview card
 
-- Renders the template with the active slot, exactly as the formatter would (same function, not a re-implementation).
+- Renders the template with the active slot, exactly as the formatter would: `output::text::template_segments` splits it into literal, resolved, and unknown parts, and `render_template` is built on the same function.
 - Highlighting: literal text in `text`; resolved values in `link` blue on `primary` at 16%; unknown `{keys}` left as typed, in `destructive` text with a wavy underline.
 - Meta in the header: "N placeholders · M unknown". When M > 0, a destructive `Alert` under the preview: "Unknown placeholder {foo}. It prints literally."
 - Empty template: "(empty line)" in `ring` grey.
