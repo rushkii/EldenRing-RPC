@@ -175,6 +175,8 @@ impl<C: PipeConnector> Worker<C> {
                 }
                 self.application_id = Some(application_id);
                 self.wanted = true;
+                // A user Connect starts a new attempt, so its outcome is always reported.
+                self.last_event_was_disconnected = false;
                 self.connect(now);
             }
             ClientCommand::SetActivity(activity) => {
@@ -600,5 +602,37 @@ mod tests {
             Err(mpsc::RecvTimeoutError::Timeout)
         );
         assert_eq!(opened.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn connect_after_disconnect_reports_offline_again() {
+        let (connector, _opened) = FakeConnector::new(Vec::new());
+        let (client, events) = DiscordClient::start_with_timing(connector, fast_timing());
+
+        client.send(ClientCommand::Disconnect);
+        assert_eq!(next_event(&events), ClientEvent::Disconnected);
+        client.send(connect(APPLICATION_ID));
+        assert_eq!(next_event(&events), ClientEvent::Disconnected);
+        let several_reconnect_intervals = Duration::from_millis(250);
+        assert_eq!(
+            events.recv_timeout(several_reconnect_intervals),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        );
+    }
+
+    #[test]
+    fn connect_with_a_new_id_while_offline_reports_offline_again() {
+        let (connector, _opened) = FakeConnector::new(Vec::new());
+        let (client, events) = DiscordClient::start_with_timing(connector, fast_timing());
+
+        client.send(connect(APPLICATION_ID));
+        assert_eq!(next_event(&events), ClientEvent::Disconnected);
+        client.send(connect(OTHER_APPLICATION_ID));
+        assert_eq!(next_event(&events), ClientEvent::Disconnected);
+        let several_reconnect_intervals = Duration::from_millis(250);
+        assert_eq!(
+            events.recv_timeout(several_reconnect_intervals),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        );
     }
 }
