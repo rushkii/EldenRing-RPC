@@ -30,6 +30,8 @@ Detection uses only directory listing and `fs::metadata`; it never opens the sav
 
 While no profile is pinned and no manual path is set, detection also runs on every 2 s presence tick (on the background executor; metadata only). When the most recently active profile is no longer the watched one, the GUI switches to it on its own: the watcher restarts on the new folder, the Discord presence is rebuilt, and stderr logs `switching to the active profile <masked path>`. This covers switching Steam accounts and a new profile folder appearing (Detected → Several profiles). A pinned profile, a **Manual** path, and an **Unreadable** save never switch (`save_source::moved_to_another_profile`).
 
+Settings saved by an older version stored any chosen profile, including "Profile 1", in `selected_profile`. Such a file now loads as a pin, so the bar does not follow the active profile until the user presses Detect again, which unpins.
+
 ## States
 
 | # | State | Dot / badge | Path field | Extra |

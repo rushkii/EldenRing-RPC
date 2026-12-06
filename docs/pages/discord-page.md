@@ -50,7 +50,7 @@ The card shows an avatar circle with the name's initial letter (fetching the rea
 
 | Status | Chip | Card text |
 |---|---|---|
-| Offline | "Offline" (neutral) | "Discord isn't running. Start the Discord desktop app. We retry every 10 s." |
+| Offline | "Offline" (neutral) | While a connection is wanted (the client retries): "Discord isn't running. Start the Discord desktop app. We retry every 10 s." Otherwise: "Discord isn't running. Start the Discord desktop app." |
 | Running | "Running" (`success`) | "Discord is running. Enter your Application ID and press Connect." While an Application ID is set, the connection follows the game and the game is not running: "Discord is running. EldenRing RPC connects when Elden Ring starts." |
 | Connecting | "Connecting" (`warning`) | "Handshake on discord-ipc-N" with a spinner instead of the avatar |
 | Connected | "Connected" (`success`) | name, @username, "Detected from the running Discord client over its local IPC pipe." |
@@ -118,11 +118,11 @@ Implementation notes:
 |---|---|---|
 | Connect | not connected or connecting, and a valid Application ID (stays enabled while a retry is pending, to apply an edited ID) | Starts the IPC client with the Application ID. |
 | Disconnect | connected, connecting, or a connection wanted (Connect pressed, client retrying in the background) | Clears the activity, closes the pipe, stops retrying. |
-| Connect while Elden Ring runs (header switch, default on) | always | `discord.connect_while_game_runs`. On: connect when `eldenring.exe` starts, clear and disconnect when it quits. Off: connect whenever an Application ID is set. |
+| Connect while Elden Ring runs (header switch, default on) | always | `discord.connect_while_game_runs`. On: connect when `eldenring.exe` starts, clear and disconnect when it quits. A session the user already opened with Connect is kept when the game starts, not replaced. Off: connect whenever an Application ID is set. Both auto-connects (at start and on game start) need an Application ID that passes the same check as Connect (17 to 20 digits, surrounding spaces ignored); any other ID does not connect. |
 | Update on save change (header switch, default on) | always | When on, every save change rebuilds and sends the presence. When off, only "Update presence" sends; the one exception is the clear sent once when the active character goes away (a shown presence becomes none), so the previous character never stays visible. |
 | Update presence (primary, Lucide `send`) | connected | Sends now. Shows "Updated hh:mm:ss" on the left. `Ctrl+Enter`. |
 
-Rate limiting: Discord accepts about 5 activity updates per 20 s. The client keeps the latest pending payload and sends it when the window allows, so bursts of save changes collapse into one update. The footer shows "Queued, sending in 6 s" while waiting.
+Rate limiting: Discord accepts about 5 activity updates per 20 s. The client keeps the latest pending payload and sends it when the window allows, so bursts of save changes collapse into one update. The footer shows "Queued, sending in 6 s" while waiting; the page stores the send's deadline and counts down every second ("Queued, sending now" once it is due). The queued text clears when the update goes out, on Disconnect, and when the connection is lost or restarts (the client drops a queued send then). A rebuild that sends nothing (a settings edit, or a save change with "Update on save change" off) leaves it in place, since the client's earlier send is still queued. The Preview counter and this countdown re-render only while the Discord page is shown and the window is not hidden in the tray.
 
 ## Not on this page (yet)
 

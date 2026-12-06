@@ -21,7 +21,7 @@ use gpui_kit::{
 use crate::{
     discord::settings::DiscordSettings,
     gui::{
-        app_state::{AppState, Page},
+        app_state::AppState,
         pages::{
             discord_cards::{account_card, footer_bar},
             discord_model::{
@@ -217,7 +217,8 @@ pub struct DiscordPage {
     inputs: [Entity<InputState>; TextField::ALL.len()],
     activity_type_select: Entity<LabelSelect>,
     status_display_select: Entity<LabelSelect>,
-    /// Re-renders the Preview counter; set only while this page is shown.
+    /// Re-renders the Preview counter and the queued countdown; set only while
+    /// this page is shown in a visible window.
     counter_ticker: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -288,10 +289,10 @@ impl DiscordPage {
         page
     }
 
-    /// Dropping the task stops it, so another page never pays for the ticks.
+    /// Dropping the task stops it, so another page or a window hidden in the
+    /// tray never pays for the ticks.
     fn sync_counter_ticker(&mut self, cx: &mut Context<Self>) {
-        let visible = self.state.read(cx).page == Page::Discord;
-        if !visible {
+        if !self.state.read(cx).preview_ticker_wanted() {
             self.counter_ticker = None;
         } else if self.counter_ticker.is_none() {
             self.counter_ticker = Some(cx.spawn(async move |page, cx| loop {
@@ -592,9 +593,10 @@ impl Render for DiscordPage {
             is_valid_application_id(&state.settings.discord.application_id),
         );
         let discord = state.discord.clone();
+        let connection_wanted = state.discord_connection_wanted;
         let waiting_for_game = state.settings.discord.connect_while_game_runs
             && !state.game_running
-            && !state.settings.discord.application_id.trim().is_empty();
+            && is_valid_application_id(state.settings.discord.application_id.trim());
         let preview = preview_lines(
             &state.presence,
             &state.settings.discord,
@@ -602,7 +604,7 @@ impl Render for DiscordPage {
         );
         let has_activity = state.presence.activity.is_some();
         let updated_at = state.presence_updated_at;
-        let queued_for = state.presence_queued_for;
+        let queued_until = state.presence_queued_until;
         let page = cx.entity().downgrade();
         let on_request = move |request: DiscordPageRequest, cx: &mut gpui_kit::gpui::App| {
             let _ = page.update(cx, |page, cx| page.request(request, cx));
@@ -635,14 +637,19 @@ impl Render for DiscordPage {
                                 .min_w(px(SIDE_COLUMN_WIDTH.0))
                                 .max_w(px(SIDE_COLUMN_WIDTH.1))
                                 .gap(px(COLUMN_GAP))
-                                .child(account_card(&discord, waiting_for_game, cx))
+                                .child(account_card(
+                                    &discord,
+                                    waiting_for_game,
+                                    connection_wanted,
+                                    cx,
+                                ))
                                 .child(preview_card(&preview, has_activity, cx)),
                         ),
                 )
                 .child(footer_bar(
                     availability,
                     updated_at,
-                    queued_for,
+                    queued_until,
                     on_request,
                     cx,
                 )),

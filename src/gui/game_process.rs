@@ -71,15 +71,19 @@ mod process_list {
 /// What the Discord connection should do after a game check. `previous` is
 /// `None` on the first check after start. Only changes act, so a manual
 /// Connect or Disconnect holds until the game starts or quits.
+/// `session_live`: a connection is wanted and its session is open; connecting
+/// again would replace it, clearing the presence and spending updates.
 pub fn game_connect_action(
     previous: Option<bool>,
     running: bool,
     connect_while_game_runs: bool,
+    session_live: bool,
 ) -> GameConnectAction {
     if !connect_while_game_runs || previous == Some(running) {
         return GameConnectAction::Nothing;
     }
     match (previous, running) {
+        (_, true) if session_live => GameConnectAction::Nothing,
         (_, true) => GameConnectAction::Connect,
         (Some(true), false) => GameConnectAction::Disconnect,
         (_, false) => GameConnectAction::Nothing,
@@ -119,19 +123,35 @@ mod tests {
     #[test]
     fn starting_the_game_connects() {
         assert_eq!(
-            game_connect_action(Some(false), true, true),
+            game_connect_action(Some(false), true, true, false),
             GameConnectAction::Connect
         );
         assert_eq!(
-            game_connect_action(None, true, true),
+            game_connect_action(None, true, true, false),
             GameConnectAction::Connect
+        );
+    }
+
+    #[test]
+    fn starting_the_game_keeps_a_live_wanted_session() {
+        assert_eq!(
+            game_connect_action(Some(false), true, true, true),
+            GameConnectAction::Nothing
+        );
+        assert_eq!(
+            game_connect_action(None, true, true, true),
+            GameConnectAction::Nothing
+        );
+        assert_eq!(
+            game_connect_action(Some(true), false, true, true),
+            GameConnectAction::Disconnect
         );
     }
 
     #[test]
     fn quitting_the_game_disconnects() {
         assert_eq!(
-            game_connect_action(Some(true), false, true),
+            game_connect_action(Some(true), false, true, false),
             GameConnectAction::Disconnect
         );
     }
@@ -139,15 +159,15 @@ mod tests {
     #[test]
     fn no_game_at_start_and_no_change_do_nothing() {
         assert_eq!(
-            game_connect_action(None, false, true),
+            game_connect_action(None, false, true, false),
             GameConnectAction::Nothing
         );
         assert_eq!(
-            game_connect_action(Some(true), true, true),
+            game_connect_action(Some(true), true, true, false),
             GameConnectAction::Nothing
         );
         assert_eq!(
-            game_connect_action(Some(false), false, true),
+            game_connect_action(Some(false), false, true, false),
             GameConnectAction::Nothing
         );
     }
@@ -155,11 +175,11 @@ mod tests {
     #[test]
     fn the_game_is_ignored_when_the_setting_is_off() {
         assert_eq!(
-            game_connect_action(Some(false), true, false),
+            game_connect_action(Some(false), true, false, false),
             GameConnectAction::Nothing
         );
         assert_eq!(
-            game_connect_action(Some(true), false, false),
+            game_connect_action(Some(true), false, false, false),
             GameConnectAction::Nothing
         );
     }

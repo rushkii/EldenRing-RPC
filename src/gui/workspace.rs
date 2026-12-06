@@ -27,6 +27,7 @@ use crate::{
         game_process::{game_connect_action, game_is_running, GameConnectAction},
         pages::{
             discord::{DiscordPage, DiscordPageRequest, DiscordSettingsChanged},
+            discord_model::connectable_application_id,
             settings::{FontSettingsChanged, SettingsPage, WindowSettingsChanged},
             stdout::{StdoutPage, StdoutSettingsChanged},
         },
@@ -277,10 +278,14 @@ impl Workspace {
             }
         });
         let (tray, tray_events_task) = match start_tray() {
-            Some((tray, events)) => (Some(tray), Some(spawn_tray_events(events, window, cx))),
+            Some((tray, events)) => (
+                Some(tray),
+                Some(spawn_tray_events(events, state.clone(), window, cx)),
+            ),
             None => (None, None),
         };
         let workspace_handle = cx.weak_entity();
+        let visibility_state = state.clone();
         window.on_window_should_close(cx, move |window, cx| {
             let close_to_tray = workspace_handle.upgrade().is_some_and(|workspace| {
                 let workspace = workspace.read(cx);
@@ -288,6 +293,7 @@ impl Workspace {
             });
             if close_to_tray {
                 hide_window(window);
+                set_window_visible(&visibility_state, false, cx);
             }
             !close_to_tray
         });
@@ -363,13 +369,15 @@ impl Workspace {
         self.connect_discord_if_configured(cx);
     }
 
-    /// Without an Application ID there is nothing to connect to; the Discord
-    /// page explains that, so this stays silent.
+    /// Without a valid Application ID there is nothing to connect to; the
+    /// Discord page explains that, so this stays silent.
     fn connect_discord_if_configured(&mut self, cx: &mut Context<Self>) {
-        let application_id = self.state.read(cx).settings.discord.application_id.clone();
-        if application_id.trim().is_empty() {
+        let settings = &self.state.read(cx).settings.discord;
+        let Some(application_id) =
+            connectable_application_id(&settings.application_id).map(str::to_string)
+        else {
             return;
-        }
+        };
         self.set_discord_connection_wanted(true, cx);
         self.discord_client
             .send(ClientCommand::Connect { application_id });
@@ -385,6 +393,8 @@ impl Workspace {
     }
 
     fn end_discord_connection(&mut self, cx: &mut Context<Self>) {
+        self.state
+            .update(cx, |state, _| state.clear_presence_queue());
         self.set_discord_connection_wanted(false, cx);
         self.discord_session = None;
         self.last_sent_activity_was_some = false;
@@ -425,8 +435,14 @@ impl Workspace {
     }
 
     fn on_game_check(&mut self, running: bool, cx: &mut Context<Self>) {
-        let connect_while_game_runs = self.connect_while_game_runs;
-        let action = game_connect_action(self.game_running, running, connect_while_game_runs);
+        let session_live =
+            self.state.read(cx).discord_connection_wanted && self.discord_session.is_some();
+        let action = game_connect_action(
+            self.game_running,
+            running,
+            self.connect_while_game_runs,
+            session_live,
+        );
         self.game_running = Some(running);
         self.state.update(cx, |state, cx| {
             if state.game_running != running {
@@ -509,21 +525,7 @@ impl Workspace {
         }
         let session = self.discord_session.clone();
         self.state.update(cx, |state, cx| {
-            state.discord = std::mem::take(&mut state.discord).apply_client_event(&event);
-            match event {
-                ClientEvent::Connected { at, .. } => state.connected_at = Some(at),
-                ClientEvent::Connecting { .. } | ClientEvent::Disconnected => {
-                    state.connected_at = None
-                }
-                ClientEvent::Updated { at } => {
-                    state.discord =
-                        std::mem::take(&mut state.discord).after_update(session.as_ref());
-                    state.presence_updated_at = Some(at);
-                    state.presence_queued_for = None;
-                }
-                ClientEvent::Queued { send_in } => state.presence_queued_for = Some(send_in),
-                ClientEvent::Error { .. } => {}
-            }
+            state.apply_client_event(&event, session.as_ref(), SystemTime::now());
             cx.notify();
         });
         if just_connected {
@@ -854,8 +856,19 @@ impl Render for Workspace {
     }
 }
 
+/// The Discord page's per-second ticker stops while the window is hidden.
+fn set_window_visible(state: &Entity<AppState>, visible: bool, cx: &mut App) {
+    state.update(cx, |state, cx| {
+        if state.window_visible != visible {
+            state.window_visible = visible;
+            cx.notify();
+        }
+    });
+}
+
 fn spawn_tray_events(
     events: std::sync::mpsc::Receiver<TrayEvent>,
+    state: Entity<AppState>,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) -> Task<()> {
@@ -875,7 +888,10 @@ fn spawn_tray_events(
                 break;
             };
             let handled = cx.update(|window, cx| match event {
-                TrayEvent::ShowWindow => show_window(window),
+                TrayEvent::ShowWindow => {
+                    show_window(window);
+                    set_window_visible(&state, true, cx);
+                }
                 TrayEvent::Quit => cx.quit(),
             });
             if handled.is_err() {

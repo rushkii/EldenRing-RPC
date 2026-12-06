@@ -77,7 +77,7 @@ Settings (`StdoutSettings`, `FontSettings`, `DiscordSettings`, `WindowSettings`,
 | `src/gui/cli_line.rs` | The equivalent `safe-watch` command line shown on the Stdout page |
 | `src/gui/pages/stdout.rs`, `pages/discord.rs` | The two pages. `DiscordPage` edits `settings.discord` and emits `DiscordSettingsChanged` (workspace rebuilds the preview and saves) and `DiscordPageRequest` (Connect, Disconnect, Update presence, open the placeholder list) |
 | `src/gui/pages/discord_cards.rs` | Discord page Account card and action footer |
-| `src/gui/pages/discord_preview.rs` | Discord page Large/Small image, Button 1/2 and Preview cards. The page re-renders the Preview counter every second through a task it holds only while the Discord page is shown |
+| `src/gui/pages/discord_preview.rs` | Discord page Large/Small image, Button 1/2 and Preview cards. The page re-renders the Preview counter and the queued countdown every second through a task it holds only while the Discord page is shown and the window is not hidden in the tray |
 | `src/gui/pages/discord_model.rs` | GPUI-free Discord page logic: Application ID check, account texts, lengths line, timestamp labels, custom date parsing, footer text, button availability, preview lines and counter |
 | `src/gui/pages/stdout_model.rs` | GPUI-free Stdout page logic: tab index, placeholder counts, unknown alert, filter |
 | `src/gui/widgets/placeholder_chip.rs` | `{key}` + value chip |
@@ -108,6 +108,7 @@ This is a **new write location**. Before implementation, add it to [rules.md](..
 | Discord not running | `Offline`; while a connection is wanted the client retries every 10 s, without waiting for the pipe listing. |
 | Discord quits while the session is idle | The client's zero-byte `PeekNamedPipe` fails; Disconnected, then the retry above. |
 | Discord closes the pipe | Map the close code (4000 invalid client ID, 4002 rate limited, …) to a message on the account card. |
+| Discord hangs (process alive, pipe silent) | Known gap: the client thread's pipe reads block with no timeout, so Connect and Disconnect wait until Discord answers or closes the pipe; the page keeps showing Connecting or the last state meanwhile. A timeout (overlapped I/O or a watchdog that drops the handle) is deferred. |
 | stdout closed (`BrokenPipe`) | Unlike the CLI, the GUI keeps running and stops writing to stdout; one line to stderr. |
 
-The UI thread never blocks: all file and pipe I/O is on the worker threads.
+All save watching, parsing, temp copies, pipe I/O, game checks, Discord detection and the 2 s presence and profile checks run off the UI thread. Known exceptions that still run on the UI thread: settings writes (small JSON files), and save detection on Detect again, Browse and profile select (directory listing and metadata only).

@@ -1,7 +1,7 @@
 //! Render helpers of the Discord page that need no page state: the Account
 //! card and the action footer.
 
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use gpui_kit::{
     assets::IconName,
@@ -35,10 +35,15 @@ use crate::gui::{
 const AVATAR_SIZE: f32 = 40.;
 const ERROR_BORDER_OPACITY: f32 = 0.4;
 
-pub fn account_card(status: &DiscordStatus, waiting_for_game: bool, cx: &App) -> impl IntoElement {
+pub fn account_card(
+    status: &DiscordStatus,
+    waiting_for_game: bool,
+    connection_wanted: bool,
+    cx: &App,
+) -> impl IntoElement {
     let colors = AppColors::global(cx);
     let theme = cx.theme();
-    let (chip, body) = account_card_text(status, waiting_for_game);
+    let (chip, body) = account_card_text(status, waiting_for_game, connection_wanted);
     let (_, chip_text, chip_fill) = discord_badge(status, cx);
     let identity: Option<AnyElement> = match status {
         DiscordStatus::Connected { user, .. } => Some(
@@ -119,11 +124,16 @@ fn avatar_circle(cx: &App) -> gpui_kit::gpui::Div {
 pub fn footer_bar(
     availability: ActionAvailability,
     updated_at: Option<SystemTime>,
-    queued_for: Option<Duration>,
+    queued_until: Option<SystemTime>,
     on_request: impl Fn(DiscordPageRequest, &mut App) + Clone + 'static,
     cx: &App,
 ) -> impl IntoElement {
-    let status_line = footer_text(updated_at, queued_for, local_clock_time);
+    let status_line = footer_text(
+        updated_at,
+        queued_until,
+        SystemTime::now(),
+        local_clock_time,
+    );
     let on_connect = on_request.clone();
     let on_disconnect = on_request.clone();
     h_flex()

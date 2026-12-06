@@ -17,13 +17,15 @@ use crate::{
 const APPLICATION_ID_DIGITS: std::ops::RangeInclusive<usize> = 17..=20;
 const MAX_RESOLVED_TEXT_CHARS: usize = 128;
 const LOCAL_DATETIME_FORMAT: &str = "%Y-%m-%d %H:%M";
-const OFFLINE_TEXT: &str =
+const OFFLINE_TEXT: &str = "Discord isn't running. Start the Discord desktop app.";
+const OFFLINE_RETRYING_TEXT: &str =
     "Discord isn't running. Start the Discord desktop app. We retry every 10 s.";
 const RUNNING_TEXT: &str = "Discord is running. Enter your Application ID and press Connect.";
 const WAITING_FOR_GAME_TEXT: &str =
     "Discord is running. EldenRing RPC connects when Elden Ring starts.";
 const CONNECTED_TEXT: &str = "Detected from the running Discord client over its local IPC pipe.";
 const UNKNOWN_INITIAL: char = '?';
+const QUEUED_DUE_TEXT: &str = "Queued, sending now";
 
 pub const ACTIVITY_TYPES: [(ActivityType, &str); 4] = [
     (ActivityType::Playing, "Playing"),
@@ -43,11 +45,24 @@ pub fn is_valid_application_id(text: &str) -> bool {
     APPLICATION_ID_DIGITS.contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_digit())
 }
 
+/// The ID the startup and game-start auto-connects use: the same check as
+/// the Connect button, so a half-typed ID never handshakes.
+pub fn connectable_application_id(text: &str) -> Option<&str> {
+    let trimmed = text.trim();
+    is_valid_application_id(trimmed).then_some(trimmed)
+}
+
 /// The status chip and the line under it on the Account card.
 /// `waiting_for_game`: an Application ID is set and the connection follows
 /// the game, which is not running, so pressing Connect is not the next step.
-pub fn account_card_text(status: &DiscordStatus, waiting_for_game: bool) -> (&'static str, String) {
+/// `connection_wanted`: the client retries, so Offline may promise it.
+pub fn account_card_text(
+    status: &DiscordStatus,
+    waiting_for_game: bool,
+    connection_wanted: bool,
+) -> (&'static str, String) {
     let body = match status {
+        DiscordStatus::Offline if connection_wanted => OFFLINE_RETRYING_TEXT.to_string(),
         DiscordStatus::Offline => OFFLINE_TEXT.to_string(),
         DiscordStatus::Running { .. } if waiting_for_game => WAITING_FOR_GAME_TEXT.to_string(),
         DiscordStatus::Running { .. } => RUNNING_TEXT.to_string(),
@@ -100,13 +115,20 @@ pub fn format_local_datetime(unix_ms: i64) -> String {
 }
 
 /// A pending send is more useful to see than the last one, so it wins.
+/// The queue is a deadline, so the text counts down as the page re-renders.
 pub fn footer_text(
     updated_at: Option<SystemTime>,
-    queued_for: Option<Duration>,
+    queued_until: Option<SystemTime>,
+    now: SystemTime,
     format_time: impl Fn(SystemTime) -> String,
 ) -> String {
-    match (queued_for, updated_at) {
-        (Some(wait), _) => format!("Queued, sending in {} s", whole_seconds_up(wait)),
+    match (queued_until, updated_at) {
+        (Some(deadline), _) => match deadline.duration_since(now) {
+            Ok(wait) if !wait.is_zero() => {
+                format!("Queued, sending in {} s", whole_seconds_up(wait))
+            }
+            _ => QUEUED_DUE_TEXT.to_string(),
+        },
         (None, Some(updated_at)) => format!("Updated {}", format_time(updated_at)),
         (None, None) => String::new(),
     }
@@ -272,24 +294,56 @@ mod tests {
     }
 
     #[test]
+    fn auto_connect_uses_the_same_id_check_as_the_connect_button() {
+        assert_eq!(
+            connectable_application_id("100000000000000001"),
+            Some("100000000000000001")
+        );
+        assert_eq!(
+            connectable_application_id("  100000000000000001 "),
+            Some("100000000000000001")
+        );
+        assert_eq!(connectable_application_id(""), None);
+        assert_eq!(connectable_application_id("   "), None);
+        assert_eq!(connectable_application_id("1000000"), None);
+        assert_eq!(connectable_application_id("10000000000000000a"), None);
+    }
+
+    #[test]
     fn a_running_discord_waits_for_the_game_when_set_to_follow_it() {
         assert_eq!(
-            account_card_text(&DiscordStatus::Running { pipe: 0 }, true),
+            account_card_text(&DiscordStatus::Running { pipe: 0 }, true, false),
             (
                 "Running",
                 "Discord is running. EldenRing RPC connects when Elden Ring starts.".to_string()
             )
         );
         assert_eq!(
-            account_card_text(&DiscordStatus::Offline, true).1,
-            account_card_text(&DiscordStatus::Offline, false).1
+            account_card_text(&DiscordStatus::Offline, true, true).1,
+            account_card_text(&DiscordStatus::Offline, false, true).1
+        );
+    }
+
+    #[test]
+    fn offline_promises_a_retry_only_while_a_connection_is_wanted() {
+        assert_eq!(
+            account_card_text(&DiscordStatus::Offline, false, true).1,
+            "Discord isn't running. Start the Discord desktop app. We retry every 10 s."
+        );
+        assert_eq!(
+            account_card_text(&DiscordStatus::Offline, false, false).1,
+            "Discord isn't running. Start the Discord desktop app."
+        );
+        assert_eq!(
+            account_card_text(&DiscordStatus::Offline, true, false).1,
+            "Discord isn't running. Start the Discord desktop app."
         );
     }
 
     #[test]
     fn account_texts_per_status() {
         assert_eq!(
-            account_card_text(&DiscordStatus::Offline, false),
+            account_card_text(&DiscordStatus::Offline, false, true),
             (
                 "Offline",
                 "Discord isn't running. Start the Discord desktop app. We retry every 10 s."
@@ -297,14 +351,14 @@ mod tests {
             )
         );
         assert_eq!(
-            account_card_text(&DiscordStatus::Running { pipe: 0 }, false),
+            account_card_text(&DiscordStatus::Running { pipe: 0 }, false, false),
             (
                 "Running",
                 "Discord is running. Enter your Application ID and press Connect.".to_string()
             )
         );
         assert_eq!(
-            account_card_text(&DiscordStatus::Connecting { pipe: 3 }, false),
+            account_card_text(&DiscordStatus::Connecting { pipe: 3 }, false, false),
             ("Connecting", "Handshake on discord-ipc-3".to_string())
         );
         assert_eq!(
@@ -313,6 +367,7 @@ mod tests {
                     user: user("tarnished", Some("Tarnished")),
                     pipe: 0
                 },
+                false,
                 false
             ),
             (
@@ -327,6 +382,7 @@ mod tests {
                     code: Some(4000),
                     message: rejected.to_string()
                 },
+                false,
                 false
             ),
             ("Error", rejected.to_string())
@@ -391,14 +447,43 @@ mod tests {
     #[test]
     fn footer_prefers_the_queue() {
         let format_time = |_| "14:02:31".to_string();
-        let updated = Some(SystemTime::UNIX_EPOCH);
+        let now = SystemTime::UNIX_EPOCH;
+        let updated = Some(now);
+        let deadline = Some(now + Duration::from_millis(5_200));
 
         assert_eq!(
-            footer_text(updated, Some(Duration::from_millis(5_200)), format_time),
+            footer_text(updated, deadline, now, format_time),
             "Queued, sending in 6 s"
         );
-        assert_eq!(footer_text(updated, None, format_time), "Updated 14:02:31");
-        assert_eq!(footer_text(None, None, format_time), "");
+        assert_eq!(
+            footer_text(updated, None, now, format_time),
+            "Updated 14:02:31"
+        );
+        assert_eq!(footer_text(None, None, now, format_time), "");
+    }
+
+    #[test]
+    fn the_queued_footer_counts_down_to_the_deadline() {
+        let format_time = |_| "14:02:31".to_string();
+        let start = SystemTime::UNIX_EPOCH;
+        let deadline = Some(start + Duration::from_secs(19));
+
+        assert_eq!(
+            footer_text(None, deadline, start, format_time),
+            "Queued, sending in 19 s"
+        );
+        assert_eq!(
+            footer_text(None, deadline, start + Duration::from_secs(10), format_time),
+            "Queued, sending in 9 s"
+        );
+        assert_eq!(
+            footer_text(None, deadline, start + Duration::from_secs(19), format_time),
+            "Queued, sending now"
+        );
+        assert_eq!(
+            footer_text(None, deadline, start + Duration::from_secs(25), format_time),
+            "Queued, sending now"
+        );
     }
 
     #[test]

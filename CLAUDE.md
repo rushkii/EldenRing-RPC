@@ -14,7 +14,7 @@ Rust (crate `safe-watch`, edition 2021, dependencies: `notify 6`, `md-5`, `serde
 
 ## Rules that must never be broken
 
-1. **Never write to the original save** (`%APPDATA%\EldenRing\...`). Only read-only `File::open`, `fs::metadata`, and `fs::read_dir` (to find the profile folder). No `fs::copy`, rename, delete, or truncate on that file.
+1. **Never write to the original save** (`%APPDATA%\EldenRing\...`). Only read-only `File::open`, `fs::metadata`, and `fs::read_dir` (to find the profile folder and to list a profile folder's entries, metadata only). No `fs::copy`, rename, delete, or truncate on that file.
 2. The original file is opened → read fully into memory → closed within one scope. Never store the handle.
 3. Parse from the copy in `%TEMP%\eldenring-rpc\` or from a buffer. The parser takes `&[u8]`, not a path.
 4. Manual experiments (Python, `xxd`) on the save are also **read-only** (`open(..., 'rb')`).

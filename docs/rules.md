@@ -4,7 +4,7 @@ These rules apply to every code change, including changes made by AI.
 
 ## 1. Save file safety (mandatory, no exceptions)
 
-1. **The original save is never written.** Opening any file under `%APPDATA%\EldenRing\` in write, append, truncate, rename, or delete mode is forbidden. The only allowed access is `File::open` (read-only), `fs::metadata`, and `fs::read_dir` (listing profile folders to find the save).
+1. **The original save is never written.** Opening any file under `%APPDATA%\EldenRing\` in write, append, truncate, rename, or delete mode is forbidden. The only allowed access is `File::open` (read-only), `fs::metadata`, and `fs::read_dir` (listing profile folders to find the save, and listing a profile folder's entries to see when it was last active; metadata only, no entry is opened).
 2. **Keep handles as short-lived as possible.** The original file is opened, read fully into memory, and closed immediately within one scope. Handles must not be stored in a struct or passed across functions.
 3. **No `fs::copy` from the original file.** The temp copy is made from the `snapshot::read_stable` buffer.
 4. **Parse only from the copy or a buffer.** The parser takes `&[u8]` and knows nothing about paths.
