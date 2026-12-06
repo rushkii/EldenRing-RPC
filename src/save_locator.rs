@@ -10,6 +10,8 @@ use std::{
 use crate::config::{SAVE_FILE_NAME, SAVE_FOLDER_NAME};
 
 const STEAM_ID_LENGTH: usize = 17;
+const STEAM_ID_VISIBLE_DIGITS: usize = 8;
+const STEAM_ID_MASK: &str = "•••••••••";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SaveProfile {
@@ -117,6 +119,24 @@ pub fn detect_saves_in(save_root: &Path) -> Result<DetectedSaves, LocateError> {
     })
 }
 
+/// The Steam ID folder shown as its first 8 digits followed by `•`, so paths
+/// can appear in the UI and in logs without the full Steam ID.
+pub fn masked_path(path: &Path) -> String {
+    let masked_components: Vec<String> = path
+        .components()
+        .map(|component| {
+            let text = component.as_os_str().to_string_lossy();
+            if is_steam_id(component.as_os_str()) {
+                format!("{}{STEAM_ID_MASK}", &text[..STEAM_ID_VISIBLE_DIGITS])
+            } else {
+                text.into_owned()
+            }
+        })
+        .collect();
+    let joined: PathBuf = masked_components.iter().collect();
+    joined.to_string_lossy().into_owned()
+}
+
 fn is_steam_id(folder_name: &OsStr) -> bool {
     folder_name.to_str().is_some_and(|name| {
         name.len() == STEAM_ID_LENGTH && name.bytes().all(|byte| byte.is_ascii_digit())
@@ -159,6 +179,22 @@ mod tests {
             .iter()
             .map(|profile| profile.save_path.as_path())
             .collect()
+    }
+
+    #[test]
+    fn masks_only_the_steam_id_folder() {
+        assert!(masked_path(Path::new(
+            r"C:\Users\a\AppData\Roaming\EldenRing\76561190000000001\ER0000.sl2"
+        ))
+        .ends_with(r"EldenRing\76561190•••••••••\ER0000.sl2"));
+        assert_eq!(
+            masked_path(Path::new(r"D:\Backups\ER0000.sl2")),
+            r"D:\Backups\ER0000.sl2"
+        );
+        assert_eq!(
+            masked_path(Path::new(r"D:\1234567890123456\ER0000.sl2")),
+            r"D:\1234567890123456\ER0000.sl2"
+        );
     }
 
     #[test]

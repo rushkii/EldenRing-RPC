@@ -51,6 +51,20 @@ impl AppState {
         }
     }
 
+    /// Returns whether the watched file changed; a new file starts with no
+    /// character, so the old one is never shown as if it were current.
+    pub fn switch_source(&mut self, save_source: SaveSource) -> bool {
+        let file_changed = save_source.watched_path() != self.save_source.watched_path();
+        self.save_source = save_source;
+        if file_changed {
+            self.save = None;
+            self.stale = false;
+            self.last_error = None;
+            self.last_change = None;
+        }
+        file_changed
+    }
+
     pub fn active_slot(&self) -> Option<&CharacterSlot> {
         let processed = self.save.as_ref()?;
         processed.save.slot(processed.active_slot?)
@@ -98,6 +112,36 @@ mod tests {
             },
             GuiSettings::default(),
         )
+    }
+
+    #[test]
+    fn switching_to_another_file_clears_the_old_character() {
+        let Some(fixture_bytes) = load_fixture() else {
+            return;
+        };
+        let scratch = ScratchDir::new("app_state_switch");
+        let processed = SaveProcessor::new(scratch.path().to_path_buf())
+            .process(&fixture_bytes)
+            .unwrap();
+        let mut state = detected_state();
+        state.apply(SaveEvent::Changed {
+            processed,
+            at: SystemTime::UNIX_EPOCH,
+        });
+        let same_file = state.save_source.clone();
+
+        assert!(!state.switch_source(same_file));
+        assert!(state.save.is_some());
+
+        let other_file = SaveSource::Manual {
+            path: PathBuf::from(r"D:\Backups\ER0000.sl2"),
+        };
+        assert!(state.switch_source(other_file.clone()));
+        assert_eq!(state.save_source, other_file);
+        assert!(state.save.is_none());
+        assert!(!state.stale);
+        assert!(state.last_change.is_none());
+        assert!(state.last_error.is_none());
     }
 
     #[test]

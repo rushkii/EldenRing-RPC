@@ -2,9 +2,6 @@ use std::path::{Path, PathBuf};
 
 use crate::save_locator::{DetectedSaves, LocateError};
 
-const STEAM_ID_LENGTH: usize = 17;
-const STEAM_ID_VISIBLE_DIGITS: usize = 8;
-const STEAM_ID_MASK: &str = "•••••••••";
 const NOT_FOUND_MESSAGE: &str = r"No ER0000.sl2 under %APPDATA%\EldenRing. Choose the file, or start the game once so it creates one.";
 const UNSUPPORTED_SAVE_HINT: &str = " Only PC .sl2 saves are supported.";
 
@@ -87,33 +84,12 @@ pub fn resolve_save_source(
     SaveSource::SeveralProfiles { profiles, selected }
 }
 
-/// The Steam ID folder is shown as its first 8 digits followed by `•`.
-pub fn masked_path(path: &Path) -> String {
-    let masked_components: Vec<String> = path
-        .components()
-        .map(|component| {
-            let text = component.as_os_str().to_string_lossy();
-            if is_steam_id(&text) {
-                format!("{}{STEAM_ID_MASK}", &text[..STEAM_ID_VISIBLE_DIGITS])
-            } else {
-                text.into_owned()
-            }
-        })
-        .collect();
-    let joined: PathBuf = masked_components.iter().collect();
-    joined.to_string_lossy().into_owned()
-}
-
 pub fn profile_label(index: usize) -> String {
     if index == 0 {
         "Profile 1 (last played)".to_string()
     } else {
         format!("Profile {}", index + 1)
     }
-}
-
-fn is_steam_id(text: &str) -> bool {
-    text.len() == STEAM_ID_LENGTH && text.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 #[cfg(test)]
@@ -243,22 +219,6 @@ mod tests {
                 message: "BND4 at offset 0x0: bad magic. Only PC .sl2 saves are supported."
                     .to_string()
             }
-        );
-    }
-
-    #[test]
-    fn masks_only_steam_id_component() {
-        assert!(masked_path(Path::new(
-            r"C:\Users\a\AppData\Roaming\EldenRing\76561190000000001\ER0000.sl2"
-        ))
-        .ends_with(r"EldenRing\76561190•••••••••\ER0000.sl2"));
-        assert_eq!(
-            masked_path(Path::new(r"D:\Backups\ER0000.sl2")),
-            r"D:\Backups\ER0000.sl2"
-        );
-        assert_eq!(
-            masked_path(Path::new(r"D:\1234567890123456\ER0000.sl2")),
-            r"D:\1234567890123456\ER0000.sl2"
         );
     }
 

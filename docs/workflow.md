@@ -179,7 +179,7 @@ One line per change, no embedded newlines. Shape (abbreviated, real values from 
 | `src/main.rs` | CLI binary: parses CLI args, resolves the save path, wires library modules together |
 | `src/cli.rs` | `parse_args`: `--output`, `--format`, `--help`/`-h`, positional save path; `USAGE` text |
 | `src/config.rs` | Save folder and file names, timing constants, temp dir name |
-| `src/save_locator.rs` | `detect_saves`: every Steam ID folder under `%APPDATA%\EldenRing\` holding an `ER0000.sl2`, newest first; typed `LocateError`. Shared by CLI and GUI |
+| `src/save_locator.rs` | `detect_saves`: every Steam ID folder under `%APPDATA%\EldenRing\` holding an `ER0000.sl2`, newest first; typed `LocateError`; `masked_path` shows a Steam ID folder as its first 8 digits + `•` (used in the watcher log and the GUI). Shared by CLI and GUI |
 | `src/snapshot.rs` | `read_stable` (read-only, torn-read check, retry) and `content_hash` |
 | `src/watcher.rs` | Folder watch, event filtering, debounce, skip-if-unchanged; `watch_file_until` stops within `STOP_POLL_INTERVAL` when asked (GUI path switch) |
 | `src/temp_copy.rs` | Writes the snapshot buffer to `%TEMP%\eldenring-rpc\ER0000.sl2`; `check_watchable` / `is_inside` guard against a copy folder inside the save folder (shared by CLI and GUI) |

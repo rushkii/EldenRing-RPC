@@ -12,6 +12,7 @@ use notify::{recommended_watcher, Event, EventKind, RecursiveMode, Watcher};
 
 use crate::{
     config::{DEBOUNCE, STOP_POLL_INTERVAL},
+    save_locator::masked_path,
     snapshot,
 };
 
@@ -44,7 +45,7 @@ pub fn watch_file_until(
 
     let mut last_content_hash = None;
     emit_if_changed(target, &mut last_content_hash, &mut on_change);
-    eprintln!("watching {} (Ctrl+C to stop)", target.display());
+    eprintln!("watching {} (Ctrl+C to stop)", masked_path(target));
 
     loop {
         if stop_requested.load(Ordering::Relaxed) {

@@ -51,8 +51,12 @@ Settings (`StdoutSettings`, `DiscordSettings`, manual save path, selected profil
 | `src/gui/app_state.rs` | `AppState` and its update functions |
 | `src/gui/save_source.rs` | `SaveSource` states on top of the shared `save_locator::detect_saves` (manual path, profile choice); no detection code of its own ([save-path-bar.md](../ui/save-path-bar.md)) |
 | `src/gui/settings.rs` | Load/save settings JSON |
-| `src/gui/workspace.rs` | Root view: layout regions |
-| `src/gui/title_bar.rs`, `save_bar.rs`, `sidebar.rs`, `status_bar.rs` | Layout regions ([layout.md](../ui/layout.md)) |
+| `src/gui/workspace.rs` | Root view: layout regions, key bindings, save feed lifecycle, settings persistence, 2 s save-presence check |
+| `src/gui/save_bar.rs`, `sidebar.rs`, `status_bar.rs`, `window_controls.rs` | Layout regions ([layout.md](../ui/layout.md)); window controls replace the native title bar |
+| `src/gui/widgets/` | Small shared widgets (badges) |
+| `src/gui/save_feed.rs` | Background thread running `watcher::watch_file_until` + `pipeline::SaveProcessor`, sending `SaveEvent`s over a channel; stops on drop |
+| `src/gui/stdout_sink.rs` | Writes one entry per change to stdout; a closed pipe stops writes, not the GUI |
+| `src/gui/cli_line.rs` | The equivalent `safe-watch` command line shown on the Stdout page |
 | `src/gui/pages/stdout.rs`, `pages/discord.rs` | The two pages |
 | `src/gui/theme.rs` | Tokens from [design-tokens.md](design-tokens.md) |
 | `src/discord/ipc.rs` | Pipe framing (opcode + length + JSON), handshake, READY parsing |
