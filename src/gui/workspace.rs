@@ -23,7 +23,7 @@ use crate::{
     },
     gui::{
         app_state::{AppState, Page},
-        discord_status::DiscordStatus,
+        discord_status::{DiscordStatus, OpenSession},
         pages::{
             discord::discord_page,
             settings::{FontSettingsChanged, SettingsPage},
@@ -101,6 +101,9 @@ pub struct Workspace {
     /// Set by Connect (auto or user), cleared by Disconnect: whether a lost
     /// connection should be retried.
     discord_connection_wanted: bool,
+    /// Gates sending instead of the status, which turns Error on a rejected
+    /// send while the session stays open.
+    discord_session: Option<OpenSession>,
     focus_handle: FocusHandle,
     _presence_task: Task<()>,
     _discord_task: Task<()>,
@@ -226,6 +229,7 @@ impl Workspace {
             stdout_sink: StdoutSink::new(),
             discord_client,
             discord_connection_wanted: false,
+            discord_session: None,
             focus_handle,
             _presence_task: presence_task,
             _discord_task: discord_task,
@@ -262,10 +266,12 @@ impl Workspace {
         if previous == discord {
             return;
         }
-        let lost_live_connection = matches!(
-            previous,
-            DiscordStatus::Connected { .. } | DiscordStatus::Connecting { .. }
-        ) && discord == DiscordStatus::Offline;
+        let had_live_connection = self.discord_session.is_some()
+            || matches!(
+                previous,
+                DiscordStatus::Connected { .. } | DiscordStatus::Connecting { .. }
+            );
+        let lost_live_connection = had_live_connection && discord == DiscordStatus::Offline;
         self.state.update(cx, |state, cx| {
             state.discord = discord;
             cx.notify();
@@ -296,6 +302,7 @@ impl Workspace {
 
     fn disconnect_discord(&mut self, _: &DisconnectDiscord, _: &mut Window, _: &mut Context<Self>) {
         self.discord_connection_wanted = false;
+        self.discord_session = None;
         self.discord_client.send(ClientCommand::Disconnect);
     }
 
@@ -316,13 +323,12 @@ impl Workspace {
         let state = self.state.read(cx);
         let clock = presence_clock(SystemTime::now(), state.app_started_at, state.connected_at);
         let presence = build_activity(&state.settings.discord, state.active_slot(), &clock);
-        let is_connected = matches!(state.discord, DiscordStatus::Connected { .. });
         let activity = presence.activity.clone();
         self.state.update(cx, |state, cx| {
             state.set_presence(presence);
             cx.notify();
         });
-        if send && is_connected {
+        if send && self.discord_session.is_some() {
             self.discord_client
                 .send(ClientCommand::SetActivity(activity));
         }
@@ -331,12 +337,30 @@ impl Workspace {
 
     fn handle_client_event(&mut self, event: ClientEvent, cx: &mut Context<Self>) {
         let just_connected = matches!(event, ClientEvent::Connected { .. });
+        match &event {
+            ClientEvent::Connected { user, pipe, .. } => {
+                self.discord_session = Some(OpenSession {
+                    user: user.clone(),
+                    pipe: *pipe,
+                });
+            }
+            // A new attempt replaces (closes) any earlier session.
+            ClientEvent::Connecting { .. } | ClientEvent::Disconnected => {
+                self.discord_session = None;
+            }
+            ClientEvent::Updated { .. }
+            | ClientEvent::Queued { .. }
+            | ClientEvent::Error { .. } => {}
+        }
+        let session = self.discord_session.clone();
         self.state.update(cx, |state, cx| {
             state.discord = std::mem::take(&mut state.discord).apply_client_event(&event);
             match event {
                 ClientEvent::Connected { at, .. } => state.connected_at = Some(at),
                 ClientEvent::Disconnected => state.connected_at = None,
                 ClientEvent::Updated { at } => {
+                    state.discord =
+                        std::mem::take(&mut state.discord).after_update(session.as_ref());
                     state.presence_updated_at = Some(at);
                     state.presence_queued_for = None;
                 }

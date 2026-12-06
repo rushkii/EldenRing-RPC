@@ -22,6 +22,14 @@ pub enum DiscordStatus {
     },
 }
 
+/// The client's live session, as its events report it. It outlives an Error
+/// status: Discord rejecting one SET_ACTIVITY does not close the session.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OpenSession {
+    pub user: DiscordUser,
+    pub pipe: u8,
+}
+
 impl DiscordStatus {
     pub fn from_pipe(pipe: Option<u8>) -> Self {
         match pipe {
@@ -84,6 +92,17 @@ impl DiscordStatus {
                 message: message.clone(),
             },
             ClientEvent::Updated { .. } | ClientEvent::Queued { .. } => self,
+        }
+    }
+
+    /// A successful send after a rejected one proves the session still works.
+    pub fn after_update(self, session: Option<&OpenSession>) -> Self {
+        match (self, session) {
+            (Self::Error { .. }, Some(session)) => Self::Connected {
+                user: session.user.clone(),
+                pipe: session.pipe,
+            },
+            (status, _) => status,
         }
     }
 }
@@ -201,6 +220,39 @@ mod tests {
         };
 
         assert_eq!(error.with_detection(None), DiscordStatus::Offline);
+    }
+
+    fn open_session() -> OpenSession {
+        OpenSession {
+            user: user(Some("Tarnished")),
+            pipe: 0,
+        }
+    }
+
+    fn rejected() -> DiscordStatus {
+        DiscordStatus::Error {
+            code: Some(4002),
+            message: "child \"buttons\" fails".to_string(),
+        }
+    }
+
+    #[test]
+    fn update_after_a_rejection_restores_connected() {
+        let session = open_session();
+
+        let status = rejected().after_update(Some(&session));
+
+        assert_eq!(status, connected());
+    }
+
+    #[test]
+    fn update_without_an_open_session_changes_nothing() {
+        assert_eq!(rejected().after_update(None), rejected());
+        assert_eq!(
+            DiscordStatus::Running { pipe: 0 }.after_update(None),
+            DiscordStatus::Running { pipe: 0 }
+        );
+        assert_eq!(connected().after_update(Some(&open_session())), connected());
     }
 
     #[test]
