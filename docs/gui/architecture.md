@@ -56,6 +56,7 @@ Settings (`StdoutSettings`, `FontSettings`, `DiscordSettings`, manual save path,
 | `src/gui/pages/settings.rs` | Settings page (fonts) |
 | `src/gui/widgets/card.rs` | Card, card title, and page header shared by the pages |
 | `src/gui/workspace.rs` | Root view: layout regions, key bindings, save feed lifecycle, settings persistence, 2 s save-presence check |
+| `src/gui/save_presence.rs` | When to re-resolve the save: two missed checks in a row, or every tick while Not found |
 | `src/gui/save_bar.rs`, `sidebar.rs`, `status_bar.rs`, `window_controls.rs` | Layout regions ([layout.md](../ui/layout.md)); window controls replace the native title bar |
 | `src/gui/widgets/` | Small shared widgets (badges) |
 | `src/gui/save_feed.rs` | Background thread running `watcher::watch_file_until` + `pipeline::SaveProcessor`, sending `SaveEvent`s over a channel; stops on drop |

@@ -2,7 +2,7 @@ use std::time::SystemTime;
 
 use crate::{
     gui::{save_feed::SaveEvent, save_source::SaveSource, settings::GuiSettings},
-    pipeline::{PipelineError, ProcessedSave},
+    pipeline::{PipelineError, PipelineErrorKind, ProcessedSave},
     save::slot::CharacterSlot,
 };
 
@@ -21,6 +21,8 @@ pub struct AppState {
     pub last_error: Option<String>,
     pub settings: GuiSettings,
     pub page: Page,
+    /// The resolved source a parse failure replaced, restored on the next success.
+    source_before_failure: Option<SaveSource>,
 }
 
 impl AppState {
@@ -33,6 +35,7 @@ impl AppState {
             last_error: None,
             settings,
             page: Page::Stdout,
+            source_before_failure: None,
         }
     }
 
@@ -40,6 +43,9 @@ impl AppState {
     pub fn apply(&mut self, event: SaveEvent) {
         match event {
             SaveEvent::Changed { processed, at } => {
+                if let Some(source) = self.source_before_failure.take() {
+                    self.save_source = source;
+                }
                 self.save = Some(processed);
                 self.stale = false;
                 self.last_error = None;
@@ -57,6 +63,7 @@ impl AppState {
     pub fn switch_source(&mut self, save_source: SaveSource) -> bool {
         let file_changed = save_source.watched_path() != self.save_source.watched_path();
         self.save_source = save_source;
+        self.source_before_failure = None;
         if file_changed {
             self.save = None;
             self.stale = false;
@@ -74,14 +81,12 @@ impl AppState {
     fn record_failure(&mut self, error: PipelineError) {
         if self.save.is_some() {
             self.stale = true;
-        } else {
-            let save_source = std::mem::replace(
-                &mut self.save_source,
-                SaveSource::NotFound {
-                    message: String::new(),
-                },
-            );
-            self.save_source = save_source.into_unreadable(error.event_message.clone());
+        } else if error.kind == PipelineErrorKind::Parse && self.source_before_failure.is_none() {
+            let unreadable = self
+                .save_source
+                .clone()
+                .into_unreadable(error.event_message.clone());
+            self.source_before_failure = Some(std::mem::replace(&mut self.save_source, unreadable));
         }
         self.last_error = Some(error.event_message);
     }
@@ -94,13 +99,22 @@ mod tests {
     use super::*;
     use crate::{
         gui::{save_source::SaveSource, settings::GuiSettings},
-        pipeline::SaveProcessor,
+        pipeline::{PipelineErrorKind, SaveProcessor},
         save::test_fixture::load_fixture,
         test_scratch::ScratchDir,
     };
 
+    fn temp_copy_error() -> PipelineError {
+        PipelineError {
+            kind: PipelineErrorKind::TempCopy,
+            stderr_message: "could not write temp copy: disk full".to_string(),
+            event_message: "could not write temp copy: disk full".to_string(),
+        }
+    }
+
     fn parse_error() -> PipelineError {
         PipelineError {
+            kind: PipelineErrorKind::Parse,
             stderr_message: "could not parse save: BND4 at offset 0x0: bad magic".to_string(),
             event_message: "BND4 at offset 0x0: bad magic".to_string(),
         }
@@ -161,6 +175,48 @@ mod tests {
             Some("BND4 at offset 0x0: bad magic")
         );
         assert!(state.active_slot().is_none());
+    }
+
+    #[test]
+    fn success_after_a_first_failure_restores_the_source() {
+        let Some(fixture_bytes) = load_fixture() else {
+            return;
+        };
+        let scratch = ScratchDir::new("app_state_recover");
+        let processed = SaveProcessor::new(scratch.path().to_path_buf())
+            .process(&fixture_bytes)
+            .unwrap();
+        let mut state = detected_state();
+        let original_source = state.save_source.clone();
+        state.apply(SaveEvent::Failed {
+            error: parse_error(),
+            at: SystemTime::UNIX_EPOCH,
+        });
+        assert!(matches!(state.save_source, SaveSource::Unreadable { .. }));
+
+        state.apply(SaveEvent::Changed {
+            processed,
+            at: SystemTime::UNIX_EPOCH,
+        });
+
+        assert_eq!(state.save_source, original_source);
+        assert!(state.last_error.is_none());
+    }
+
+    #[test]
+    fn temp_copy_failure_does_not_call_the_file_unreadable() {
+        let mut state = detected_state();
+
+        state.apply(SaveEvent::Failed {
+            error: temp_copy_error(),
+            at: SystemTime::UNIX_EPOCH,
+        });
+
+        assert!(matches!(state.save_source, SaveSource::Detected { .. }));
+        assert_eq!(
+            state.last_error.as_deref(),
+            Some("could not write temp copy: disk full")
+        );
     }
 
     #[test]

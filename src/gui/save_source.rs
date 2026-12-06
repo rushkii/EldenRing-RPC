@@ -40,6 +40,16 @@ impl SaveSource {
         }
     }
 
+    /// The path the CLI needs to watch the same file; `None` when its own
+    /// detection (newest profile) already picks it.
+    pub fn cli_save_path(&self) -> Option<&Path> {
+        match self {
+            Self::Detected { .. } | Self::NotFound { .. } => None,
+            Self::SeveralProfiles { selected: 0, .. } => None,
+            _ => self.watched_path(),
+        }
+    }
+
     /// The file exists but is not a save the parser understands.
     pub fn into_unreadable(self, parser_message: String) -> SaveSource {
         match self.watched_path() {
@@ -117,6 +127,44 @@ mod tests {
             .set_modified(SystemTime::now() - age)
             .unwrap();
         save_path
+    }
+
+    #[test]
+    fn cli_names_the_save_only_when_detection_would_pick_another() {
+        let first = PathBuf::from(r"C:\EldenRing\76561190000000001\ER0000.sl2");
+        let second = PathBuf::from(r"C:\EldenRing\76561190000000002\ER0000.sl2");
+        let profiles = vec![first.clone(), second.clone()];
+
+        assert_eq!(
+            SaveSource::Detected {
+                path: first.clone()
+            }
+            .cli_save_path(),
+            None
+        );
+        assert_eq!(
+            SaveSource::SeveralProfiles {
+                profiles: profiles.clone(),
+                selected: 0
+            }
+            .cli_save_path(),
+            None
+        );
+        assert_eq!(
+            SaveSource::SeveralProfiles {
+                profiles,
+                selected: 1
+            }
+            .cli_save_path(),
+            Some(second.as_path())
+        );
+        assert_eq!(
+            SaveSource::Manual {
+                path: first.clone()
+            }
+            .cli_save_path(),
+            Some(first.as_path())
+        );
     }
 
     #[test]

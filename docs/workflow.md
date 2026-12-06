@@ -183,7 +183,7 @@ One line per change, no embedded newlines. Shape (abbreviated, real values from 
 | `src/snapshot.rs` | `read_stable` (read-only, torn-read check, retry) and `content_hash` |
 | `src/watcher.rs` | Folder watch, event filtering, debounce, skip-if-unchanged; `watch_file_until` stops within `STOP_POLL_INTERVAL` when asked (GUI path switch) |
 | `src/temp_copy.rs` | Writes the snapshot buffer to `%TEMP%\eldenring-rpc\ER0000.sl2`; `check_watchable` / `is_inside` guard against a copy folder inside the save folder (shared by CLI and GUI) |
-| `src/pipeline.rs` | `SaveProcessor::process`: temp copy, re-read, parse, active slot → `ProcessedSave` or `PipelineError`; shared by CLI and GUI |
+| `src/pipeline.rs` | `SaveProcessor::process`: temp copy, re-read, parse, active slot → `ProcessedSave` or `PipelineError` (kind `TempCopy` or `Parse`); shared by CLI and GUI |
 | `src/app.rs` | `format_entry` / `error_entry` / `emit_line`; `SaveChangeHandler`: temp copy, parse, active slot, format, emit one stdout entry per change (one line in `text`/`json`, one multi-line object in `pretty-json`); returns `HandleOutcome::StdoutClosed` on `BrokenPipe` |
 | `src/active_slot.rs` | `ActiveSlotTracker`: changed slot, else last detected slot, else most play time |
 | `src/output/mod.rs` | Declares the output formatters and `OutputMode` (`text`, `json`, `pretty-json`) |

@@ -73,4 +73,4 @@ When new keys are added to the formatter, they appear here with no GUI change. U
 
 ## CLI line
 
-Under a divider: "CLI" and the equivalent command (`safe-watch --format "<template>"` or `safe-watch --output json`), mono, single line with ellipsis, plus a Copy icon button. Quotes inside the template are escaped for PowerShell.
+Under a divider: "CLI" and the equivalent command (`safe-watch --format "<template>"` or `safe-watch --output json`), mono, single line with ellipsis, plus a Copy icon button. Quotes inside the template are escaped for PowerShell. When the GUI watches a file the CLI's own detection would not pick (a **Manual** path, or a profile other than the newest), the quoted save path is appended (`SaveSource::cli_save_path`): shown with the Steam ID masked, copied with the real path.

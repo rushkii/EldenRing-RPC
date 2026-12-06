@@ -10,15 +10,25 @@ pub struct ProcessedSave {
 
 /// Why a change could not be read. The stderr message adds context for humans;
 /// the event message is what JSON `error` events and the GUI show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PipelineErrorKind {
+    /// Writing or re-reading the `%TEMP%` copy failed; says nothing about the save.
+    TempCopy,
+    /// The bytes are not a save the parser understands.
+    Parse,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PipelineError {
+    pub kind: PipelineErrorKind,
     pub stderr_message: String,
     pub event_message: String,
 }
 
 impl PipelineError {
-    fn same_message(message: String) -> Self {
+    fn temp_copy(message: String) -> Self {
         Self {
+            kind: PipelineErrorKind::TempCopy,
             stderr_message: message.clone(),
             event_message: message,
         }
@@ -42,12 +52,13 @@ impl SaveProcessor {
 
     pub fn process(&mut self, save_bytes: &[u8]) -> Result<ProcessedSave, PipelineError> {
         let copy_path = write_temp_copy(save_bytes, &self.temp_root).map_err(|error| {
-            PipelineError::same_message(format!("could not write temp copy: {error}"))
+            PipelineError::temp_copy(format!("could not write temp copy: {error}"))
         })?;
         let copied_bytes = fs::read(&copy_path).map_err(|error| {
-            PipelineError::same_message(format!("could not read temp copy: {error}"))
+            PipelineError::temp_copy(format!("could not read temp copy: {error}"))
         })?;
         let save = SaveFile::parse(&copied_bytes).map_err(|error| PipelineError {
+            kind: PipelineErrorKind::Parse,
             stderr_message: format!("could not parse save: {error}"),
             event_message: error.to_string(),
         })?;
@@ -74,6 +85,7 @@ mod tests {
             error.event_message
         );
         assert!(error.stderr_message.starts_with("could not parse save: "));
+        assert_eq!(error.kind, PipelineErrorKind::Parse);
     }
 
     #[test]

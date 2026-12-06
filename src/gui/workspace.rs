@@ -24,6 +24,7 @@ use crate::{
         },
         save_bar::{SaveBar, SaveBarEvent},
         save_feed::{SaveEvent, SaveFeed},
+        save_presence::PresenceCheck,
         save_source::resolve_save_source,
         settings::{save_settings, GuiSettings},
         sidebar::sidebar,
@@ -71,6 +72,7 @@ pub struct Workspace {
     stdout_page: Entity<StdoutPage>,
     settings_page: Entity<SettingsPage>,
     pending_settings_save: Option<Task<()>>,
+    presence: PresenceCheck,
     feed: Option<SaveFeed>,
     feed_task: Option<Task<()>>,
     stdout_sink: StdoutSink,
@@ -126,6 +128,7 @@ impl Workspace {
             stdout_page,
             settings_page,
             pending_settings_save: None,
+            presence: PresenceCheck::new(),
             feed: None,
             feed_task: None,
             stdout_sink: StdoutSink::new(),
@@ -260,13 +263,8 @@ impl Workspace {
     }
 
     fn check_save_presence(&mut self, cx: &mut Context<Self>) {
-        let watched_file_missing = self
-            .state
-            .read(cx)
-            .save_source
-            .watched_path()
-            .is_some_and(|path| !path.is_file());
-        if watched_file_missing {
+        let save_source = self.state.read(cx).save_source.clone();
+        if self.presence.should_resolve(&save_source, Path::is_file) {
             self.resolve_and_restart(false, cx);
         }
     }

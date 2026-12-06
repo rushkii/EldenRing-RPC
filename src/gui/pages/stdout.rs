@@ -35,6 +35,7 @@ use crate::{
         text::{resolved_value, template_segments, TemplateSegment, DEFAULT_TEXT_TEMPLATE},
         OutputMode,
     },
+    save_locator::masked_path,
 };
 
 const MAIN_COLUMN_WIDTH: (f32, f32) = (420., 520.);
@@ -197,7 +198,17 @@ impl StdoutPage {
         let colors = AppColors::global(cx);
         let state = self.state.read(cx);
         let stdout = &state.settings.stdout;
-        let cli_line = cli_command(stdout.output_mode, &stdout.text_template);
+        let cli_save_path = state.save_source.cli_save_path();
+        let cli_line = cli_command(
+            stdout.output_mode,
+            &stdout.text_template,
+            cli_save_path.map(masked_path).as_deref(),
+        );
+        let copied_cli_line = cli_command(
+            stdout.output_mode,
+            &stdout.text_template,
+            cli_save_path.map(|path| path.to_string_lossy()).as_deref(),
+        );
 
         let (meta, body, alert): (Option<String>, AnyElement, Option<String>) =
             match stdout.output_mode {
@@ -288,7 +299,9 @@ impl StdoutPage {
                             .icon(IconName::Copy)
                             .tooltip("Copy command")
                             .on_click(move |_, _, cx| {
-                                cx.write_to_clipboard(ClipboardItem::new_string(cli_line.clone()))
+                                cx.write_to_clipboard(ClipboardItem::new_string(
+                                    copied_cli_line.clone(),
+                                ))
                             }),
                     ),
             )
