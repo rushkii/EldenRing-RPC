@@ -57,9 +57,10 @@ Settings (`StdoutSettings`, `FontSettings`, `DiscordSettings`, `WindowSettings`,
 | `src/gui/tray/` | Notification-area icon on its own thread with a hidden owner window and message loop; sends `TrayEvent::ShowWindow` / `Quit` over a channel. Win32 calls through the `windows` crate (`win32.rs`); the click and menu mapping is GPUI-free and tested (`mod.rs`) |
 | `src/gui/window_visibility.rs` | Hides the main window to the tray and shows it again through its native handle (GPUI has no per-window hide on Windows) |
 | `src/gui/widgets/card.rs` | Card, card title, and page header shared by the pages |
-| `src/gui/workspace.rs` | Root view: layout regions, key bindings, save feed lifecycle, settings persistence (flushed on close), 2 s save-presence check (the `is_file` runs on the background executor); owns the `DiscordClient` (auto-connects when an Application ID is set, re-sends Connect when detection sees Discord quit while a connection is wanted) and rebuilds the presence on every save change. Owns the tray: the window's should-close hook hides the window instead of closing when `window.close_to_tray` is on and the tray exists; tray events are read like client events. Client events are read by a blocking `recv` on the background executor and applied to `AppState` on the UI thread |
+| `src/gui/workspace.rs` | Root view: layout regions, key bindings, save feed lifecycle, settings persistence (flushed on close), 2 s save-presence check (the `is_file` runs on the background executor); owns the `DiscordClient` (connects when Elden Ring starts and disconnects when it quits, or, with `connect_while_game_runs` off, whenever an Application ID is set; a 5 s game check runs on the background executor) and rebuilds the presence on every save change. Owns the tray: the window's should-close hook hides the window instead of closing when `window.close_to_tray` is on and the tray exists; tray events are read like client events. Client events are read by a blocking `recv` on the background executor and applied to `AppState` on the UI thread |
 | `src/gui/presence_clock.rs` | `PresenceClock` for the activity builder: Unix ms (saturating) and today's local midnight via `chrono::Local` |
 | `src/discord/detect.rs` | Is the Discord client running: lists `//./pipe/` for `discord-ipc-0…9` without connecting |
+| `src/gui/game_process.rs` | Whether `eldenring.exe` runs, from a process-list snapshot only (no hook, no memory reads), and `game_connect_action`: what a game start or quit does to the connection |
 | `src/gui/discord_status.rs` | `DiscordStatus` (Offline / Running) shown by the sidebar badge, status bar, and Discord page; polled every 10 s by the workspace |
 | `src/gui/widgets/page.rs` | `centered_page`: the scrollable page area with a centered content column |
 | `src/gui/save_presence.rs` | When to re-resolve the save: two missed checks in a row, or every tick while Not found |
@@ -95,7 +96,8 @@ This is a **new write location**. Before implementation, add it to [rules.md](..
 | Parse error | Last good `save` stays on screen; status bar shows "Parse error: …"; JSON stdout mode emits the `error` event as the CLI does; text mode warns about corrupt or unparsed slots on stderr, as the CLI does. |
 | Temp copy write fails | Status bar shows the I/O message as is (no "Parse error" label); the save source is not marked unreadable. |
 | Paths in messages | Every path shown in the status bar or on stderr has its Steam ID folder masked (`save_locator::masked_path`); watcher errors from `notify` have their path list removed. |
-| Discord not running | `Offline`; retry every 10 s. |
+| Discord not running | `Offline`; while a connection is wanted the client retries every 10 s, without waiting for the pipe listing. |
+| Discord quits while the session is idle | The client's zero-byte `PeekNamedPipe` fails; Disconnected, then the retry above. |
 | Discord closes the pipe | Map the close code (4000 invalid client ID, 4002 rate limited, …) to a message on the account card. |
 | stdout closed (`BrokenPipe`) | Unlike the CLI, the GUI keeps running and stops writing to stdout; one line to stderr. |
 

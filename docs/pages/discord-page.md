@@ -2,14 +2,19 @@
 
 Status: **Parts A and B implemented**: header switch, Application, Text, Timestamp, Large/Small image, Button 1/2, Account and Preview cards, and the action footer (`src/gui/pages/discord.rs` wires the inputs; `discord_cards.rs` and `discord_preview.rs` render; `discord_model.rs` holds the tested logic, including `preview_lines`). The avatar image is not fetched yet; the Account card shows the initial letter.
 
-Detection: every 10 s (off the UI thread) `discord::detect::running_discord_pipe` lists the named-pipe namespace and looks for `discord-ipc-0` … `-9`. Listing never connects to the pipe, so Discord sees nothing. Found → "Running"; not found → "Offline". "Connected" needs the handshake with an Application ID.
+Detection: every 10 s (off the UI thread) `discord::detect::running_discord_pipe` lists the named-pipe namespace and looks for `discord-ipc-0` … `-9`. Listing never connects to the pipe, so Discord sees nothing. Found → "Running"; not found → "Offline". "Connected" needs the handshake with an Application ID. A live connection wins over the listing (`DiscordStatus::with_detection`): the listing can miss a Discord that is running, while the client notices Discord closing the pipe on its own (below).
+
+Connecting with the game: with **Connect while Elden Ring runs** on (default), the connection follows the game. Every 5 s (off the UI thread) `gui::game_process::game_is_running` takes a process-list snapshot (`CreateToolhelp32Snapshot`) and looks for `eldenring.exe`. That is all it does: no hook, no handle to the game process, no memory reads, so the game and its anti-cheat see nothing. When the game starts, the app connects (if an Application ID is set); when it quits, the app clears the presence and disconnects. Only changes act (`game_connect_action`), so a manual Connect or Disconnect holds until the game starts or quits. The game not running at start means no connection; turning the switch off goes back to staying connected whenever an Application ID is set, and turning it on while the game is not running disconnects.
+
+Retrying: while a connection is wanted, the client tries `discord-ipc-0` … `-9` itself every 10 s; it never waits for the pipe listing, so a Discord the listing misses is still reached. An idle session notices Discord quitting through a zero-byte `PeekNamedPipe` on each client loop (at most every 10 s), which sends nothing to Discord; it then reports Disconnected and retries.
 
 Discord Rich Presence driven by the save. The field set follows CustomRP (<https://www.customrp.xyz/>); the difference is that every text field accepts the Stdout `{placeholders}` and is re-resolved on each save change.
 
 ## Layout
 
 ```
-Discord                                              [✓] Update on save change
+Discord                                      [✓] Connect while Elden Ring runs
+                                                     [✓] Update on save change
 Rich Presence fed by the save. …
 
 ┌ Application ────────────────────────────────┐   ┌ Account ─────────── Connected ┐
@@ -46,7 +51,7 @@ The card shows avatar (from `cdn.discordapp.com/avatars/{id}/{avatar}.png`, cach
 | Status | Chip | Card text |
 |---|---|---|
 | Offline | "Offline" (neutral) | "Discord isn't running. Start the Discord desktop app. We retry every 10 s." |
-| Running | "Running" (`success`) | "Discord is running. Enter your Application ID and press Connect." |
+| Running | "Running" (`success`) | "Discord is running. Enter your Application ID and press Connect." While an Application ID is set, the connection follows the game and the game is not running: "Discord is running. EldenRing RPC connects when Elden Ring starts." |
 | Connecting | "Connecting" (`warning`) | "Handshake on discord-ipc-N" with a spinner instead of the avatar |
 | Connected | "Connected" (`success`) | name, @username, "Detected from the running Discord client over its local IPC pipe." |
 | Error | "Error" (`destructive`, card border `destructive` at 40%) | Mapped close code, e.g. 4000 "Application ID rejected. Check the ID in the Discord Developer Portal, then press Connect." |
@@ -113,6 +118,7 @@ Implementation notes:
 |---|---|---|
 | Connect | not connected or connecting, and a valid Application ID (stays enabled while a retry is pending, to apply an edited ID) | Starts the IPC client with the Application ID. |
 | Disconnect | connected, connecting, or a connection wanted (Connect pressed, client retrying in the background) | Clears the activity, closes the pipe, stops retrying. |
+| Connect while Elden Ring runs (header switch, default on) | always | `discord.connect_while_game_runs`. On: connect when `eldenring.exe` starts, clear and disconnect when it quits. Off: connect whenever an Application ID is set. |
 | Update on save change (header switch, default on) | always | When on, every save change rebuilds and sends the presence. When off, only "Update presence" sends; the one exception is the clear sent once when the active character goes away (a shown presence becomes none), so the previous character never stays visible. |
 | Update presence (primary, Lucide `send`) | connected | Sends now. Shows "Updated hh:mm:ss" on the left. `Ctrl+Enter`. |
 

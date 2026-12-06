@@ -23,7 +23,8 @@ use crate::{
     },
     gui::{
         app_state::{AppState, Page},
-        discord_status::{DiscordStatus, OpenSession},
+        discord_status::OpenSession,
+        game_process::{game_connect_action, game_is_running, GameConnectAction},
         pages::{
             discord::{DiscordPage, DiscordPageRequest, DiscordSettingsChanged},
             settings::{FontSettingsChanged, SettingsPage, WindowSettingsChanged},
@@ -72,6 +73,7 @@ const SAVE_PRESENCE_CHECK_INTERVAL: Duration = Duration::from_secs(2);
 const BROWSE_PROMPT: &str = "Choose ER0000.sl2";
 const SETTINGS_SAVE_DEBOUNCE: Duration = Duration::from_millis(500);
 const DISCORD_CHECK_INTERVAL: Duration = Duration::from_secs(10);
+const GAME_CHECK_INTERVAL: Duration = Duration::from_secs(5);
 
 pub fn bind_workspace_keys(cx: &mut App) {
     cx.bind_keys([
@@ -114,6 +116,11 @@ pub struct Workspace {
     _presence_task: Task<()>,
     _discord_task: Task<()>,
     _discord_events_task: Task<()>,
+    /// `None` until the first check after start.
+    game_running: Option<bool>,
+    /// The value last acted on, so a toggle on the Discord page is noticed.
+    connect_while_game_runs: bool,
+    _game_task: Task<()>,
     /// `None` when the icon could not be created; closing then quits, so the
     /// app never hides with no way back.
     tray: Option<Tray>,
@@ -231,6 +238,19 @@ impl Workspace {
             }
             cx.background_executor().timer(DISCORD_CHECK_INTERVAL).await;
         });
+        let game_task = cx.spawn(async move |workspace, cx| loop {
+            let running = cx
+                .background_executor()
+                .spawn(async { game_is_running() })
+                .await;
+            if workspace
+                .update(cx, |workspace, cx| workspace.on_game_check(running, cx))
+                .is_err()
+            {
+                break;
+            }
+            cx.background_executor().timer(GAME_CHECK_INTERVAL).await;
+        });
         let (discord_client, discord_events) = DiscordClient::start(NamedPipes);
         let discord_events_task = cx.spawn(async move |workspace, cx| {
             let mut discord_events = discord_events;
@@ -271,6 +291,8 @@ impl Workspace {
             }
             !close_to_tray
         });
+        let settings_connect_while_game_runs =
+            state.read(cx).settings.discord.connect_while_game_runs;
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
         let mut workspace = Self {
@@ -292,12 +314,17 @@ impl Workspace {
             _presence_task: presence_task,
             _discord_task: discord_task,
             _discord_events_task: discord_events_task,
+            game_running: None,
+            connect_while_game_runs: settings_connect_while_game_runs,
+            _game_task: game_task,
             tray,
             _tray_events_task: tray_events_task,
             _subscriptions: subscriptions,
         };
         workspace.restart_feed(cx);
-        workspace.connect_discord_if_configured(cx);
+        if !settings_connect_while_game_runs {
+            workspace.connect_discord_if_configured(cx);
+        }
         workspace
     }
 
@@ -326,22 +353,10 @@ impl Workspace {
         if previous == discord {
             return;
         }
-        let had_live_connection = self.discord_session.is_some()
-            || matches!(
-                previous,
-                DiscordStatus::Connected { .. } | DiscordStatus::Connecting { .. }
-            );
-        let lost_live_connection = had_live_connection && discord == DiscordStatus::Offline;
         self.state.update(cx, |state, cx| {
             state.discord = discord;
             cx.notify();
         });
-        if lost_live_connection && self.state.read(cx).discord_connection_wanted {
-            // The idle session cannot notice Discord quitting; a fresh Connect
-            // drops it and makes the client retry on its own.
-            self.connect_discord_if_configured(cx);
-        }
-        cx.notify();
     }
 
     fn connect_discord(&mut self, _: &ConnectDiscord, _: &mut Window, cx: &mut Context<Self>) {
@@ -404,8 +419,50 @@ impl Workspace {
     /// Discord only on the next send. Editing the Application ID does not
     /// reconnect; only Connect does.
     pub fn on_discord_settings_changed(&mut self, cx: &mut Context<Self>) {
+        self.apply_connect_while_game_runs_toggle(cx);
         self.rebuild_presence(false, cx);
         self.schedule_settings_save(cx);
+    }
+
+    fn on_game_check(&mut self, running: bool, cx: &mut Context<Self>) {
+        let connect_while_game_runs = self.connect_while_game_runs;
+        let action = game_connect_action(self.game_running, running, connect_while_game_runs);
+        self.game_running = Some(running);
+        self.state.update(cx, |state, cx| {
+            if state.game_running != running {
+                state.game_running = running;
+                cx.notify();
+            }
+        });
+        match action {
+            GameConnectAction::Connect => {
+                eprintln!("discord: Elden Ring started; connecting");
+                // The client retries every 10 s while wanted, even when the
+                // pipe listing has not seen Discord yet.
+                self.connect_discord_if_configured(cx);
+            }
+            GameConnectAction::Disconnect => {
+                eprintln!("discord: Elden Ring quit; disconnecting");
+                self.end_discord_connection(cx);
+            }
+            GameConnectAction::Nothing => {}
+        }
+    }
+
+    /// Turning the setting on follows the game from now on; turning it off
+    /// goes back to staying connected whenever an Application ID is set.
+    fn apply_connect_while_game_runs_toggle(&mut self, cx: &mut Context<Self>) {
+        let enabled = self.state.read(cx).settings.discord.connect_while_game_runs;
+        if enabled == self.connect_while_game_runs {
+            return;
+        }
+        self.connect_while_game_runs = enabled;
+        let wanted = self.state.read(cx).discord_connection_wanted;
+        match (enabled, self.game_running == Some(true)) {
+            (true, true) | (false, _) if !wanted => self.connect_discord_if_configured(cx),
+            (true, false) if wanted => self.end_discord_connection(cx),
+            _ => {}
+        }
     }
 
     /// No active slot builds no activity, so sending it clears the presence.

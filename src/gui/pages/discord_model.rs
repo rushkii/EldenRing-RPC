@@ -20,6 +20,8 @@ const LOCAL_DATETIME_FORMAT: &str = "%Y-%m-%d %H:%M";
 const OFFLINE_TEXT: &str =
     "Discord isn't running. Start the Discord desktop app. We retry every 10 s.";
 const RUNNING_TEXT: &str = "Discord is running. Enter your Application ID and press Connect.";
+const WAITING_FOR_GAME_TEXT: &str =
+    "Discord is running. EldenRing RPC connects when Elden Ring starts.";
 const CONNECTED_TEXT: &str = "Detected from the running Discord client over its local IPC pipe.";
 const UNKNOWN_INITIAL: char = '?';
 
@@ -42,9 +44,12 @@ pub fn is_valid_application_id(text: &str) -> bool {
 }
 
 /// The status chip and the line under it on the Account card.
-pub fn account_card_text(status: &DiscordStatus) -> (&'static str, String) {
+/// `waiting_for_game`: an Application ID is set and the connection follows
+/// the game, which is not running, so pressing Connect is not the next step.
+pub fn account_card_text(status: &DiscordStatus, waiting_for_game: bool) -> (&'static str, String) {
     let body = match status {
         DiscordStatus::Offline => OFFLINE_TEXT.to_string(),
+        DiscordStatus::Running { .. } if waiting_for_game => WAITING_FOR_GAME_TEXT.to_string(),
         DiscordStatus::Running { .. } => RUNNING_TEXT.to_string(),
         DiscordStatus::Connecting { pipe } => format!("Handshake on discord-ipc-{pipe}"),
         DiscordStatus::Connected { .. } => CONNECTED_TEXT.to_string(),
@@ -267,9 +272,24 @@ mod tests {
     }
 
     #[test]
+    fn a_running_discord_waits_for_the_game_when_set_to_follow_it() {
+        assert_eq!(
+            account_card_text(&DiscordStatus::Running { pipe: 0 }, true),
+            (
+                "Running",
+                "Discord is running. EldenRing RPC connects when Elden Ring starts.".to_string()
+            )
+        );
+        assert_eq!(
+            account_card_text(&DiscordStatus::Offline, true).1,
+            account_card_text(&DiscordStatus::Offline, false).1
+        );
+    }
+
+    #[test]
     fn account_texts_per_status() {
         assert_eq!(
-            account_card_text(&DiscordStatus::Offline),
+            account_card_text(&DiscordStatus::Offline, false),
             (
                 "Offline",
                 "Discord isn't running. Start the Discord desktop app. We retry every 10 s."
@@ -277,21 +297,24 @@ mod tests {
             )
         );
         assert_eq!(
-            account_card_text(&DiscordStatus::Running { pipe: 0 }),
+            account_card_text(&DiscordStatus::Running { pipe: 0 }, false),
             (
                 "Running",
                 "Discord is running. Enter your Application ID and press Connect.".to_string()
             )
         );
         assert_eq!(
-            account_card_text(&DiscordStatus::Connecting { pipe: 3 }),
+            account_card_text(&DiscordStatus::Connecting { pipe: 3 }, false),
             ("Connecting", "Handshake on discord-ipc-3".to_string())
         );
         assert_eq!(
-            account_card_text(&DiscordStatus::Connected {
-                user: user("tarnished", Some("Tarnished")),
-                pipe: 0
-            }),
+            account_card_text(
+                &DiscordStatus::Connected {
+                    user: user("tarnished", Some("Tarnished")),
+                    pipe: 0
+                },
+                false
+            ),
             (
                 "Connected",
                 "Detected from the running Discord client over its local IPC pipe.".to_string()
@@ -299,10 +322,13 @@ mod tests {
         );
         let rejected = "Application ID rejected. Check the ID in the Discord Developer Portal, then press Connect.";
         assert_eq!(
-            account_card_text(&DiscordStatus::Error {
-                code: Some(4000),
-                message: rejected.to_string()
-            }),
+            account_card_text(
+                &DiscordStatus::Error {
+                    code: Some(4000),
+                    message: rejected.to_string()
+                },
+                false
+            ),
             ("Error", rejected.to_string())
         );
     }

@@ -72,6 +72,7 @@ const SMALL_IMAGE_FIELDS: [TextField; 3] = [
 ];
 const COUNTER_REFRESH: Duration = Duration::from_secs(1);
 const UPDATE_ON_SAVE_CHANGE: &str = "Update on save change";
+const CONNECT_WHILE_GAME_RUNS: &str = "Connect while Elden Ring runs";
 
 type LabelSelect = SelectState<Vec<SharedString>>;
 
@@ -343,26 +344,49 @@ impl DiscordPage {
     }
 
     fn header(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let update_on_save_change = self.state.read(cx).settings.discord.update_on_save_change;
+        let discord_settings = &self.state.read(cx).settings.discord;
+        let update_on_save_change = discord_settings.update_on_save_change;
+        let connect_while_game_runs = discord_settings.connect_while_game_runs;
         let page = cx.entity().downgrade();
+        let game_page = page.clone();
         h_flex()
             .items_start()
             .justify_between()
             .gap(px(16.))
             .child(page_header("Discord", PAGE_DESCRIPTION, cx))
             .child(
-                Switch::new("update-on-save-change")
-                    .small()
-                    .checked(update_on_save_change)
-                    .label(UPDATE_ON_SAVE_CHANGE)
-                    .on_click(move |checked, _, cx| {
-                        let checked = *checked;
-                        let _ = page.update(cx, |page, cx| {
-                            page.edit_discord_settings(cx, |settings| {
-                                settings.update_on_save_change = checked
-                            })
-                        });
-                    }),
+                v_flex()
+                    .flex_shrink_0()
+                    .items_end()
+                    .gap(px(8.))
+                    .child(
+                        Switch::new("connect-while-game-runs")
+                            .small()
+                            .checked(connect_while_game_runs)
+                            .label(CONNECT_WHILE_GAME_RUNS)
+                            .on_click(move |checked, _, cx| {
+                                let checked = *checked;
+                                let _ = game_page.update(cx, |page, cx| {
+                                    page.edit_discord_settings(cx, |settings| {
+                                        settings.connect_while_game_runs = checked
+                                    })
+                                });
+                            }),
+                    )
+                    .child(
+                        Switch::new("update-on-save-change")
+                            .small()
+                            .checked(update_on_save_change)
+                            .label(UPDATE_ON_SAVE_CHANGE)
+                            .on_click(move |checked, _, cx| {
+                                let checked = *checked;
+                                let _ = page.update(cx, |page, cx| {
+                                    page.edit_discord_settings(cx, |settings| {
+                                        settings.update_on_save_change = checked
+                                    })
+                                });
+                            }),
+                    ),
             )
     }
 
@@ -568,6 +592,9 @@ impl Render for DiscordPage {
             is_valid_application_id(&state.settings.discord.application_id),
         );
         let discord = state.discord.clone();
+        let waiting_for_game = state.settings.discord.connect_while_game_runs
+            && !state.game_running
+            && !state.settings.discord.application_id.trim().is_empty();
         let preview = preview_lines(
             &state.presence,
             &state.settings.discord,
@@ -608,7 +635,7 @@ impl Render for DiscordPage {
                                 .min_w(px(SIDE_COLUMN_WIDTH.0))
                                 .max_w(px(SIDE_COLUMN_WIDTH.1))
                                 .gap(px(COLUMN_GAP))
-                                .child(account_card(&discord, cx))
+                                .child(account_card(&discord, waiting_for_game, cx))
                                 .child(preview_card(&preview, has_activity, cx)),
                         ),
                 )

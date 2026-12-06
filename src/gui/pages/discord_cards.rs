@@ -35,10 +35,10 @@ use crate::gui::{
 const AVATAR_SIZE: f32 = 40.;
 const ERROR_BORDER_OPACITY: f32 = 0.4;
 
-pub fn account_card(status: &DiscordStatus, cx: &App) -> impl IntoElement {
+pub fn account_card(status: &DiscordStatus, waiting_for_game: bool, cx: &App) -> impl IntoElement {
     let colors = AppColors::global(cx);
     let theme = cx.theme();
-    let (chip, body) = account_card_text(status);
+    let (chip, body) = account_card_text(status, waiting_for_game);
     let (_, chip_text, chip_fill) = discord_badge(status, cx);
     let identity: Option<AnyElement> = match status {
         DiscordStatus::Connected { user, .. } => Some(

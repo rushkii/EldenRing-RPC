@@ -18,6 +18,12 @@ const INVALID_APPLICATION_ID_CLOSE_CODE: u32 = 4000;
 pub trait PipeConnector: Send + 'static {
     type Pipe: Read + Write + Send;
     fn open(&self, pipe_number: u8) -> io::Result<Self::Pipe>;
+
+    /// Whether Discord closed its end. Must not block or send anything: an
+    /// idle session never reads, so this is how it notices Discord quitting.
+    fn is_closed(&self, _pipe: &Self::Pipe) -> bool {
+        false
+    }
 }
 
 pub struct NamedPipes;
@@ -25,12 +31,54 @@ pub struct NamedPipes;
 impl PipeConnector for NamedPipes {
     type Pipe = File;
 
+    fn is_closed(&self, pipe: &File) -> bool {
+        named_pipe_is_closed(pipe)
+    }
+
     fn open(&self, pipe_number: u8) -> io::Result<File> {
         OpenOptions::new()
             .read(true)
             .write(true)
             .open(format!(r"\\.\pipe\discord-ipc-{pipe_number}"))
     }
+}
+
+/// Peeking zero bytes reads nothing and sends nothing; it fails with
+/// ERROR_BROKEN_PIPE once the server end is gone.
+#[cfg(windows)]
+fn named_pipe_is_closed(pipe: &File) -> bool {
+    use std::os::windows::io::AsRawHandle;
+    use std::ptr::null_mut;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn PeekNamedPipe(
+            pipe: *mut std::ffi::c_void,
+            buffer: *mut std::ffi::c_void,
+            buffer_size: u32,
+            bytes_read: *mut u32,
+            total_bytes_available: *mut u32,
+            bytes_left_this_message: *mut u32,
+        ) -> i32;
+    }
+    // SAFETY: the handle is owned by `pipe` and stays open for this call; the
+    // out-pointers may be null because nothing is read.
+    let succeeded = unsafe {
+        PeekNamedPipe(
+            pipe.as_raw_handle(),
+            null_mut(),
+            0,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+        )
+    };
+    succeeded == 0
+}
+
+#[cfg(not(windows))]
+fn named_pipe_is_closed(_pipe: &File) -> bool {
+    false
 }
 
 pub enum ClientCommand {
@@ -196,6 +244,7 @@ impl<C: PipeConnector> Worker<C> {
     }
 
     fn run_due_work(&mut self, now: Instant) {
+        self.drop_session_closed_by_discord(now);
         let reconnect_due = self.reconnect_at.is_some_and(|due| due <= now);
         if self.wanted && self.session.is_none() && reconnect_due {
             self.connect(now);
@@ -203,6 +252,23 @@ impl<C: PipeConnector> Worker<C> {
         let send_due = self.send_due_at.is_some_and(|due| due <= now);
         if self.session.is_some() && send_due {
             self.send_or_queue(now);
+        }
+    }
+
+    fn drop_session_closed_by_discord(&mut self, now: Instant) {
+        let closed = self
+            .session
+            .as_ref()
+            .is_some_and(|session| self.connector.is_closed(session.pipe()));
+        if !closed {
+            return;
+        }
+        eprintln!("discord: connection lost: Discord closed the pipe");
+        self.session = None;
+        self.send_due_at = None;
+        self.emit(ClientEvent::Disconnected);
+        if self.wanted {
+            self.schedule_reconnect(now);
         }
     }
 
@@ -367,6 +433,10 @@ mod tests {
     impl PipeConnector for FakeConnector {
         type Pipe = FakePipe;
 
+        fn is_closed(&self, pipe: &FakePipe) -> bool {
+            pipe.closed_by_discord.load(Ordering::SeqCst)
+        }
+
         fn open(&self, _pipe_number: u8) -> io::Result<FakePipe> {
             let next = self
                 .pipes
@@ -472,6 +542,23 @@ mod tests {
             sent_activities(&written_frames(&healthy_writes)),
             vec![details("Limgrave")]
         );
+    }
+
+    #[test]
+    fn discord_closing_an_idle_session_is_noticed_and_reconnected() {
+        let (closing_pipe, _closing_writes) = FakePipe::new(&[ready_frame()]);
+        let closed_by_discord = Arc::clone(&closing_pipe.closed_by_discord);
+        let (healthy_pipe, _healthy_writes) = FakePipe::new(&[ready_frame()]);
+        let (connector, opened) = FakeConnector::new(vec![closing_pipe, healthy_pipe]);
+        let (client, events) = DiscordClient::start_with_timing(connector, fast_timing());
+
+        client.send(connect(APPLICATION_ID));
+        expect_connected(&events);
+        closed_by_discord.store(true, Ordering::SeqCst);
+
+        assert_eq!(next_event(&events), ClientEvent::Disconnected);
+        expect_connected(&events);
+        assert_eq!(opened.load(Ordering::SeqCst), 2);
     }
 
     #[test]

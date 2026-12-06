@@ -58,6 +58,10 @@ impl<P: Read + Write> Session<P> {
         }
     }
 
+    pub fn pipe(&self) -> &P {
+        &self.pipe
+    }
+
     /// Best effort: the pipe may already be gone, and there is nobody left to
     /// report a failure to.
     pub fn close(mut self) {
@@ -94,7 +98,7 @@ pub(crate) mod fake {
     use crate::discord::ipc::{encode_frame, read_frame, Opcode};
     use serde_json::{json, Value};
     use std::io::{self, Cursor, Read, Write};
-    use std::sync::{Arc, Mutex, PoisonError};
+    use std::sync::{atomic::AtomicBool, Arc, Mutex, PoisonError};
 
     pub const APPLICATION_ID: &str = "100000000000000001";
     pub const USER_ID: &str = "200000000000000002";
@@ -104,6 +108,8 @@ pub(crate) mod fake {
     pub struct FakePipe {
         reads: Cursor<Vec<u8>>,
         writes: Arc<Mutex<Vec<u8>>>,
+        /// Set by a test to play Discord closing its end while the session is idle.
+        pub closed_by_discord: Arc<AtomicBool>,
     }
 
     impl FakePipe {
@@ -116,6 +122,7 @@ pub(crate) mod fake {
             let pipe = FakePipe {
                 reads: Cursor::new(script),
                 writes: Arc::clone(&writes),
+                closed_by_discord: Arc::new(AtomicBool::new(false)),
             };
             (pipe, writes)
         }

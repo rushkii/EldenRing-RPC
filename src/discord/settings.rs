@@ -99,6 +99,9 @@ pub struct DiscordSettings {
     pub small_image: ImageSettings,
     pub buttons: [ButtonSettings; 2],
     pub update_on_save_change: bool,
+    /// Connect when Elden Ring starts and disconnect when it quits, instead
+    /// of staying connected whenever an Application ID is set.
+    pub connect_while_game_runs: bool,
 }
 
 impl Default for DiscordSettings {
@@ -120,6 +123,25 @@ impl Default for DiscordSettings {
             small_image: ImageSettings::default(),
             buttons: [ButtonSettings::default(), ButtonSettings::default()],
             update_on_save_change: true,
+            connect_while_game_runs: true,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn connecting_follows_the_game_by_default() {
+        assert!(DiscordSettings::default().connect_while_game_runs);
+    }
+
+    #[test]
+    fn an_older_discord_section_follows_the_game() {
+        let stored: DiscordSettings =
+            serde_json::from_str(r#"{"application_id": "100000000000000001"}"#).unwrap();
+
+        assert!(stored.connect_while_game_runs);
     }
 }

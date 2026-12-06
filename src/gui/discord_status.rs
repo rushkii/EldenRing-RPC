@@ -61,15 +61,14 @@ impl DiscordStatus {
         }
     }
 
-    /// Applies the periodic pipe listing. The client's idle session cannot
-    /// notice Discord quitting, so a missing pipe always means Offline.
+    /// Applies the periodic pipe listing. A live connection wins over it: the
+    /// client notices Discord closing the pipe on its own, while the listing
+    /// can miss a Discord that is running.
     pub fn with_detection(self, pipe: Option<u8>) -> Self {
         match (self, pipe) {
+            (status @ (Self::Connecting { .. } | Self::Connected { .. }), _) => status,
             (_, None) => Self::Offline,
-            (
-                status @ (Self::Connecting { .. } | Self::Connected { .. } | Self::Error { .. }),
-                _,
-            ) => status,
+            (status @ Self::Error { .. }, _) => status,
             (Self::Offline | Self::Running { .. }, pipe) => Self::from_pipe(pipe),
         }
     }
@@ -205,11 +204,14 @@ mod tests {
     }
 
     #[test]
-    fn connection_drops_to_offline_when_discord_quits() {
+    fn a_live_connection_outlasts_a_pipe_listing_that_misses_discord() {
         let connecting = DiscordStatus::Connecting { pipe: 0 };
 
-        assert_eq!(connected().with_detection(None), DiscordStatus::Offline);
-        assert_eq!(connecting.with_detection(None), DiscordStatus::Offline);
+        assert_eq!(connected().with_detection(None), connected());
+        assert_eq!(
+            connecting.with_detection(None),
+            DiscordStatus::Connecting { pipe: 0 }
+        );
     }
 
     #[test]

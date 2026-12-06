@@ -46,6 +46,7 @@ Design: [gui/README.md](gui/README.md). Status: **in progress** (Part 1: shell, 
 - [x] Bundled fonts (Inter, JetBrains Mono) + Settings page to choose installed fonts
 - [x] Discord client detection (named pipe listing; badge Running / Offline)
 - [x] Follow the active Steam profile (newest time of the profile folder or any file in it), live in the GUI; Profile 1 follows, others pin
+- [x] Connect while Elden Ring runs (process-list check every 5 s, no hook or memory reads); the client retries without waiting for the pipe listing and notices Discord quitting through the pipe itself
 - [x] Close to system tray (Settings checkbox, on by default; tray icon with Open / Quit)
 - [ ] Discord IPC client + Discord page (IPC client, connection states and the full page done: Application, Text, Timestamp, Large/Small image, Buttons, Account, Preview, actions)
 
