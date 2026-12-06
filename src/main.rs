@@ -18,6 +18,7 @@ use cli::CliCommand;
 use output::text::DEFAULT_TEXT_TEMPLATE;
 
 const USAGE_ERROR_EXIT_CODE: i32 = 2;
+const SAVE_NOT_FOUND_EXIT_CODE: i32 = 1;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let cli_options = match cli::parse_args(env::args()) {
@@ -34,14 +35,17 @@ fn main() -> Result<(), Box<dyn Error>> {
     let save_path = match cli_options.save_path {
         Some(save_path) => save_path,
         None => {
-            let located = save_locator::default_save_path()?;
-            if located.profile_count > 1 {
+            let detected = save_locator::detect_saves().unwrap_or_else(|locate_error| {
+                eprintln!("error: {locate_error}");
+                process::exit(SAVE_NOT_FOUND_EXIT_CODE);
+            });
+            let profile_count = detected.profiles().len();
+            if profile_count > 1 {
                 eprintln!(
-                    "warning: {} Steam profiles have a save; using the most recently written one (pass a path to choose another)",
-                    located.profile_count
+                    "warning: {profile_count} Steam profiles have a save; using the most recently written one (pass a path to choose another)"
                 );
             }
-            located.path
+            detected.newest().save_path.clone()
         }
     };
     let temp_root = env::temp_dir();

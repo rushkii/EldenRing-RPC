@@ -49,7 +49,7 @@ Settings (`StdoutSettings`, `DiscordSettings`, manual save path, selected profil
 |---|---|
 | `src/bin/gui.rs` | Starts GPUI, opens the window, wires modules |
 | `src/gui/app_state.rs` | `AppState` and its update functions |
-| `src/gui/save_locator.rs` | Save path auto-detection ([save-path-bar.md](../ui/save-path-bar.md)) |
+| `src/gui/save_source.rs` | `SaveSource` states on top of the shared `save_locator::detect_saves` (manual path, profile choice); no detection code of its own ([save-path-bar.md](../ui/save-path-bar.md)) |
 | `src/gui/settings.rs` | Load/save settings JSON |
 | `src/gui/workspace.rs` | Root view: layout regions |
 | `src/gui/title_bar.rs`, `save_bar.rs`, `sidebar.rs`, `status_bar.rs` | Layout regions ([layout.md](../ui/layout.md)) |

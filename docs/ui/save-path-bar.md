@@ -24,7 +24,7 @@ Runs on start, on "Detect again", and when the current file disappears.
 4. None → **Not found**. One → **Detected**. Several → **Several profiles**, preselecting the one with the newest `ER0000.sl2` modification time.
 5. A path the user chose before (stored in settings) wins over detection while the file still exists → **Manual**.
 
-Detection uses only directory listing and `fs::metadata`; it never opens the save. The CLI already does steps 1–4 in `src/save_locator.rs` (picking the newest save silently, with a warning on stderr); the GUI reuses it and adds the picker and the manual path.
+Detection uses only directory listing and `fs::metadata`; it never opens the save. Steps 1–4 are `save_locator::detect_saves()`, shared with the CLI: it returns every profile newest first (`DetectedSaves`), or a `LocateError` (`AppDataNotSet`, `CannotListSaveRoot`, `NoSaveFound`, all of which map to **Not found**). The CLI takes `newest()` with a warning on stderr; the GUI shows `profiles()` in the picker and adds the manual path (step 5). There is no second detection implementation.
 
 ## States
 
