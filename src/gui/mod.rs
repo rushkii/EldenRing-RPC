@@ -3,6 +3,7 @@ pub mod cli_line;
 pub mod discord_status;
 pub mod fonts;
 pub mod pages;
+pub mod presence_clock;
 pub mod save_bar;
 pub mod save_feed;
 pub mod save_presence;

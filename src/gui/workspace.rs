@@ -1,7 +1,7 @@
 use std::{
     io,
     path::{Path, PathBuf},
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
 use futures::StreamExt as _;
@@ -16,14 +16,20 @@ use gpui_kit::{
 
 use crate::{
     app::{error_entry, format_entry, report_unreadable_slots},
-    discord::detect::running_discord_pipe,
+    discord::{
+        activity::build_activity,
+        client::{ClientCommand, ClientEvent, DiscordClient, NamedPipes},
+        detect::running_discord_pipe,
+    },
     gui::{
         app_state::{AppState, Page},
+        discord_status::DiscordStatus,
         pages::{
             discord::discord_page,
             settings::{FontSettingsChanged, SettingsPage},
             stdout::{StdoutPage, StdoutSettingsChanged},
         },
+        presence_clock::presence_clock,
         save_bar::{SaveBar, SaveBarEvent},
         save_feed::{SaveEvent, SaveFeed},
         save_presence::PresenceCheck,
@@ -47,7 +53,10 @@ actions!(
         ShowDiscord,
         ShowSettings,
         BrowseSave,
-        DetectSave
+        DetectSave,
+        ConnectDiscord,
+        DisconnectDiscord,
+        UpdatePresence
     ]
 );
 
@@ -66,6 +75,7 @@ pub fn bind_workspace_keys(cx: &mut App) {
         KeyBinding::new("ctrl-,", ShowSettings, Some(KEY_CONTEXT)),
         KeyBinding::new("ctrl-o", BrowseSave, Some(KEY_CONTEXT)),
         KeyBinding::new("ctrl-r", DetectSave, Some(KEY_CONTEXT)),
+        KeyBinding::new("ctrl-enter", UpdatePresence, Some(KEY_CONTEXT)),
     ]);
 }
 
@@ -87,9 +97,14 @@ pub struct Workspace {
     feed: Option<SaveFeed>,
     feed_task: Option<Task<()>>,
     stdout_sink: StdoutSink,
+    discord_client: DiscordClient,
+    /// Set by Connect (auto or user), cleared by Disconnect: whether a lost
+    /// connection should be retried.
+    discord_connection_wanted: bool,
     focus_handle: FocusHandle,
     _presence_task: Task<()>,
     _discord_task: Task<()>,
+    _discord_events_task: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -171,6 +186,31 @@ impl Workspace {
             }
             cx.background_executor().timer(DISCORD_CHECK_INTERVAL).await;
         });
+        let (discord_client, discord_events) = DiscordClient::start(NamedPipes);
+        let discord_events_task = cx.spawn(async move |workspace, cx| {
+            let mut discord_events = discord_events;
+            loop {
+                // recv blocks, so it runs off the UI thread; the receiver is
+                // handed back with each event.
+                let (returned_events, event) = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let event = discord_events.recv();
+                        (discord_events, event)
+                    })
+                    .await;
+                discord_events = returned_events;
+                let Ok(event) = event else {
+                    break;
+                };
+                if workspace
+                    .update(cx, |workspace, cx| workspace.handle_client_event(event, cx))
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        });
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
         let mut workspace = Self {
@@ -184,12 +224,16 @@ impl Workspace {
             feed: None,
             feed_task: None,
             stdout_sink: StdoutSink::new(),
+            discord_client,
+            discord_connection_wanted: false,
             focus_handle,
             _presence_task: presence_task,
             _discord_task: discord_task,
+            _discord_events_task: discord_events_task,
             _subscriptions: subscriptions,
         };
         workspace.restart_feed(cx);
+        workspace.connect_discord_if_configured(cx);
         workspace
     }
 
@@ -213,14 +257,98 @@ impl Workspace {
     }
 
     fn set_discord_status(&mut self, pipe: Option<u8>, cx: &mut Context<Self>) {
-        let discord = self.state.read(cx).discord.clone().with_detection(pipe);
-        if self.state.read(cx).discord == discord {
+        let previous = self.state.read(cx).discord.clone();
+        let discord = previous.clone().with_detection(pipe);
+        if previous == discord {
             return;
         }
+        let lost_live_connection = matches!(
+            previous,
+            DiscordStatus::Connected { .. } | DiscordStatus::Connecting { .. }
+        ) && discord == DiscordStatus::Offline;
         self.state.update(cx, |state, cx| {
             state.discord = discord;
             cx.notify();
         });
+        if lost_live_connection && self.discord_connection_wanted {
+            // The idle session cannot notice Discord quitting; a fresh Connect
+            // drops it and makes the client retry on its own.
+            self.connect_discord_if_configured(cx);
+        }
+        cx.notify();
+    }
+
+    fn connect_discord(&mut self, _: &ConnectDiscord, _: &mut Window, cx: &mut Context<Self>) {
+        self.connect_discord_if_configured(cx);
+    }
+
+    /// Without an Application ID there is nothing to connect to; the Discord
+    /// page explains that, so this stays silent.
+    fn connect_discord_if_configured(&mut self, cx: &mut Context<Self>) {
+        let application_id = self.state.read(cx).settings.discord.application_id.clone();
+        if application_id.trim().is_empty() {
+            return;
+        }
+        self.discord_connection_wanted = true;
+        self.discord_client
+            .send(ClientCommand::Connect { application_id });
+    }
+
+    fn disconnect_discord(&mut self, _: &DisconnectDiscord, _: &mut Window, _: &mut Context<Self>) {
+        self.discord_connection_wanted = false;
+        self.discord_client.send(ClientCommand::Disconnect);
+    }
+
+    fn update_presence(&mut self, _: &UpdatePresence, _: &mut Window, cx: &mut Context<Self>) {
+        self.rebuild_presence(true, cx);
+    }
+
+    /// Called by the Discord page after an edit: the preview follows at once,
+    /// Discord only on the next send. Editing the Application ID does not
+    /// reconnect; only Connect does.
+    pub fn on_discord_settings_changed(&mut self, cx: &mut Context<Self>) {
+        self.rebuild_presence(false, cx);
+        self.schedule_settings_save(cx);
+    }
+
+    /// No active slot builds no activity, so sending it clears the presence.
+    fn rebuild_presence(&mut self, send: bool, cx: &mut Context<Self>) {
+        let state = self.state.read(cx);
+        let clock = presence_clock(SystemTime::now(), state.app_started_at, state.connected_at);
+        let presence = build_activity(&state.settings.discord, state.active_slot(), &clock);
+        let is_connected = matches!(state.discord, DiscordStatus::Connected { .. });
+        let activity = presence.activity.clone();
+        self.state.update(cx, |state, cx| {
+            state.set_presence(presence);
+            cx.notify();
+        });
+        if send && is_connected {
+            self.discord_client
+                .send(ClientCommand::SetActivity(activity));
+        }
+        cx.notify();
+    }
+
+    fn handle_client_event(&mut self, event: ClientEvent, cx: &mut Context<Self>) {
+        let just_connected = matches!(event, ClientEvent::Connected { .. });
+        self.state.update(cx, |state, cx| {
+            state.discord = std::mem::take(&mut state.discord).apply_client_event(&event);
+            match event {
+                ClientEvent::Connected { at, .. } => state.connected_at = Some(at),
+                ClientEvent::Disconnected => state.connected_at = None,
+                ClientEvent::Updated { at } => {
+                    state.presence_updated_at = Some(at);
+                    state.presence_queued_for = None;
+                }
+                ClientEvent::Queued { send_in } => state.presence_queued_for = Some(send_in),
+                ClientEvent::Connecting { .. } | ClientEvent::Error { .. } => {}
+            }
+            cx.notify();
+        });
+        if just_connected {
+            // The first presence goes out without waiting for a save change.
+            self.rebuild_presence(true, cx);
+        }
         cx.notify();
     }
 
@@ -348,6 +476,10 @@ impl Workspace {
         if file_changed || force_restart || self.feed.is_none() {
             self.restart_feed(cx);
         }
+        if file_changed {
+            let send = self.state.read(cx).settings.discord.update_on_save_change;
+            self.rebuild_presence(send, cx);
+        }
         cx.notify();
     }
 
@@ -425,6 +557,8 @@ impl Workspace {
             state.apply(event);
             cx.notify();
         });
+        let send = self.state.read(cx).settings.discord.update_on_save_change;
+        self.rebuild_presence(send, cx);
         cx.notify();
     }
 }
@@ -474,6 +608,9 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::show_settings))
             .on_action(cx.listener(Self::browse))
             .on_action(cx.listener(Self::detect_again))
+            .on_action(cx.listener(Self::connect_discord))
+            .on_action(cx.listener(Self::disconnect_discord))
+            .on_action(cx.listener(Self::update_presence))
             .size_full()
             .bg(theme.background)
             .text_color(theme.foreground)

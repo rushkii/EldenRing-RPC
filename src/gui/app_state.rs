@@ -1,6 +1,7 @@
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use crate::{
+    discord::activity::BuiltActivity,
     gui::{
         discord_status::DiscordStatus, save_feed::SaveEvent, save_source::SaveSource,
         settings::GuiSettings,
@@ -28,6 +29,12 @@ pub struct AppState {
     pub settings: GuiSettings,
     pub page: Page,
     pub discord: DiscordStatus,
+    /// The last activity built from the active slot, sent or not.
+    pub presence: BuiltActivity,
+    pub presence_updated_at: Option<SystemTime>,
+    pub presence_queued_for: Option<Duration>,
+    pub connected_at: Option<SystemTime>,
+    pub app_started_at: SystemTime,
     /// The resolved source a parse failure replaced, restored on the next success.
     source_before_failure: Option<SaveSource>,
 }
@@ -43,6 +50,11 @@ impl AppState {
             settings,
             page: Page::Stdout,
             discord: DiscordStatus::Offline,
+            presence: BuiltActivity::default(),
+            presence_updated_at: None,
+            presence_queued_for: None,
+            connected_at: None,
+            app_started_at: SystemTime::now(),
             source_before_failure: None,
         }
     }
@@ -77,8 +89,15 @@ impl AppState {
             self.stale = false;
             self.last_error = None;
             self.last_change = None;
+            self.set_presence(BuiltActivity::default());
         }
         file_changed
+    }
+
+    /// A new build supersedes whatever the client had queued.
+    pub fn set_presence(&mut self, presence: BuiltActivity) {
+        self.presence = presence;
+        self.presence_queued_for = None;
     }
 
     pub fn active_slot(&self) -> Option<&CharacterSlot> {
@@ -105,10 +124,13 @@ impl AppState {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
+    use std::{path::PathBuf, time::Duration};
+
+    use serde_json::json;
 
     use super::*;
     use crate::{
+        discord::activity::{BuiltActivity, ResolvedLengths},
         gui::{save_source::SaveSource, settings::GuiSettings},
         pipeline::{PipelineErrorKind, SaveProcessor},
         save::test_fixture::load_fixture,
@@ -168,6 +190,44 @@ mod tests {
         assert!(!state.stale);
         assert!(state.last_change.is_none());
         assert!(state.last_error.is_none());
+    }
+
+    fn built_presence(details: &str) -> BuiltActivity {
+        BuiltActivity {
+            activity: Some(json!({ "details": details })),
+            warnings: vec!["State is empty, so Discord will not show it.".to_string()],
+            lengths: ResolvedLengths {
+                details: details.chars().count(),
+                state: 0,
+            },
+        }
+    }
+
+    #[test]
+    fn set_presence_stores_the_build_and_clears_the_queue() {
+        let mut state = detected_state();
+        state.presence_queued_for = Some(Duration::from_secs(3));
+        let presence = built_presence("Limgrave");
+
+        state.set_presence(presence.clone());
+
+        assert_eq!(state.presence, presence);
+        assert!(state.presence_queued_for.is_none());
+    }
+
+    #[test]
+    fn switching_source_clears_the_presence() {
+        let mut state = detected_state();
+        state.set_presence(built_presence("Limgrave"));
+        state.presence_queued_for = Some(Duration::from_secs(3));
+
+        let other_file = SaveSource::Manual {
+            path: PathBuf::from(r"D:\Backups\ER0000.sl2"),
+        };
+        assert!(state.switch_source(other_file));
+
+        assert!(state.presence.activity.is_none());
+        assert!(state.presence_queued_for.is_none());
     }
 
     #[test]

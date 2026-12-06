@@ -55,7 +55,8 @@ Settings (`StdoutSettings`, `FontSettings`, `DiscordSettings`, manual save path,
 | `src/gui/fonts.rs` | Bundled fonts (`register_bundled_fonts`), font choices and the fallback for an uninstalled family |
 | `src/gui/pages/settings.rs` | Settings page (fonts) |
 | `src/gui/widgets/card.rs` | Card, card title, and page header shared by the pages |
-| `src/gui/workspace.rs` | Root view: layout regions, key bindings, save feed lifecycle, settings persistence (flushed on close), 2 s save-presence check (the `is_file` runs on the background executor) |
+| `src/gui/workspace.rs` | Root view: layout regions, key bindings, save feed lifecycle, settings persistence (flushed on close), 2 s save-presence check (the `is_file` runs on the background executor); owns the `DiscordClient` (auto-connects when an Application ID is set, re-sends Connect when detection sees Discord quit while a connection is wanted) and rebuilds the presence on every save change. Client events are read by a blocking `recv` on the background executor and applied to `AppState` on the UI thread |
+| `src/gui/presence_clock.rs` | `PresenceClock` for the activity builder: Unix ms (saturating) and today's local midnight via `chrono::Local` |
 | `src/discord/detect.rs` | Is the Discord client running: lists `//./pipe/` for `discord-ipc-0…9` without connecting |
 | `src/gui/discord_status.rs` | `DiscordStatus` (Offline / Running) shown by the sidebar badge, status bar, and Discord page; polled every 10 s by the workspace |
 | `src/gui/widgets/page.rs` | `centered_page`: the scrollable page area with a centered content column |
