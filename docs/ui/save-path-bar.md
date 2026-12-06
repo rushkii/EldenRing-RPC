@@ -8,9 +8,9 @@ The bar at the top of every page. It finds `ER0000.sl2` on its own, and lets the
 |---|---|
 | Label "SAVE FILE" | Labels the path field. |
 | Path field | Read-only, mono, shows the full path with the Steam ID folder masked (`76561198•••••••••`). Becomes an editable input in the Not found state. A dot and a badge at the right show the state. |
-| Profile select | Shown only when more than one profile folder holds an `ER0000.sl2`. Options are labelled "Profile 1 (last played)", "Profile 2", … never the raw Steam ID. |
+| Profile select | Shown only when more than one profile folder holds an `ER0000.sl2`. Options are labelled "Profile 1 (active)", "Profile 2", … never the raw Steam ID. Choosing Profile 1 follows the active profile; choosing another pins it (`settings.selected_profile`). |
 | Browse… | Opens the system file picker filtered to `*.sl2`. The picker only returns a path; the file is then read through the normal read-only snapshot. |
-| Detect again (icon button) | Re-runs detection and drops a manual path. |
+| Detect again (icon button) | Re-runs detection and drops a manual path and a pinned profile, so the bar follows the active profile again. |
 
 The Steam ID is masked everywhere in the UI and never written to logs or stdout ([rules.md §7](../rules.md)).
 
@@ -21,10 +21,16 @@ Runs on start, on "Detect again", when the current file disappears, and every 2 
 1. Expand `%APPDATA%\EldenRing\`. Missing folder → **Not found**.
 2. List its child folders whose name is a 17-digit Steam ID.
 3. Keep those that contain `ER0000.sl2`. Folders with only `.co2` files are ignored (Seamless Co-op is out of scope).
-4. None → **Not found**. One → **Detected**. Several → **Several profiles**, preselecting the one with the newest `ER0000.sl2` modification time.
+4. None → **Not found**. One → **Detected**. Several → **Several profiles**, preselecting the most recently active one: the newest modification time of the profile folder itself or of any file in it (the save, its `.bak`, `steam_autocloud.vdf`, …). Writing a file updates only its own time; creating or renaming one (the game replaces its save) updates the folder's.
 5. A path the user chose before (stored in settings) wins over detection while the file still exists → **Manual**.
 
-Detection uses only directory listing and `fs::metadata`; it never opens the save. Steps 1–4 are `save_locator::detect_saves()`, shared with the CLI: it returns every profile newest first (`DetectedSaves`), or a `LocateError` (`AppDataNotSet`, `CannotListSaveRoot`, `NoSaveFound`, all of which map to **Not found**). The CLI takes `newest()` with a warning on stderr; the GUI shows `profiles()` in the picker and adds the manual path (step 5). There is no second detection implementation.
+Detection uses only directory listing and `fs::metadata`; it never opens the save. Steps 1–4 are `save_locator::detect_saves()`, shared with the CLI: it returns every profile most recently active first (`DetectedSaves`), or a `LocateError` (`AppDataNotSet`, `CannotListSaveRoot`, `NoSaveFound`, all of which map to **Not found**). The CLI takes `most_active()` once at start, with a warning on stderr; the GUI shows `profiles()` in the picker and adds the manual path (step 5). There is no second detection implementation.
+
+## Following the active profile
+
+While no profile is pinned and no manual path is set, detection also runs on every 2 s presence tick (on the background executor; metadata only). When the most recently active profile is no longer the watched one, the GUI switches to it on its own: the watcher restarts on the new folder, the Discord presence is rebuilt, and stderr logs `switching to the active profile <masked path>`. This covers switching Steam accounts and a new profile folder appearing (Detected → Several profiles). A pinned profile, a **Manual** path, and an **Unreadable** save never switch (`save_source::moved_to_another_profile`).
+
+Settings saved by an older version stored any chosen profile, including "Profile 1", in `selected_profile`. Such a file now loads as a pin, so the bar does not follow the active profile until the user presses Detect again, which unpins.
 
 ## States
 

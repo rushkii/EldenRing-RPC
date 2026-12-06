@@ -1,6 +1,7 @@
 use gpui_kit::{
     component::{
         button::{Button, ButtonVariants as _},
+        checkbox::Checkbox,
         h_flex,
         searchable_list::SearchableVec,
         select::{Select, SelectEvent, SelectState},
@@ -29,6 +30,8 @@ const PAGE_DESCRIPTION: &str = "Stored in %APPDATA%\\eldenring-rpc\\settings.jso
 const UI_FONT_HELP: &str = "Used for all interface text.";
 const MONO_FONT_HELP: &str =
     "Used for paths, templates, and JSON. A monospaced font keeps columns aligned.";
+const CLOSE_TO_TRAY_LABEL: &str = "Close to system tray";
+const CLOSE_TO_TRAY_HELP: &str = "The close button keeps EldenRing RPC running in the notification area, so Discord stays updated. Quit from the tray icon's menu.";
 const FONT_SELECT_WIDTH: f32 = 260.;
 const SETTINGS_COLUMN_MAX_WIDTH: f32 = 720.;
 
@@ -38,6 +41,11 @@ type FontSelect = SelectState<SearchableVec<SharedString>>;
 pub struct FontSettingsChanged;
 
 impl EventEmitter<FontSettingsChanged> for SettingsPage {}
+
+/// Emitted after a window behavior choice changes; the workspace saves it.
+pub struct WindowSettingsChanged;
+
+impl EventEmitter<WindowSettingsChanged> for SettingsPage {}
 
 #[derive(Clone, Copy)]
 enum FontRole {
@@ -119,6 +127,37 @@ impl SettingsPage {
         cx.emit(FontSettingsChanged);
     }
 
+    fn window_card(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let close_to_tray = self.state.read(cx).settings.window.close_to_tray;
+        let page = cx.entity().downgrade();
+        card(cx).child(card_title("Window", cx)).child(
+            v_flex()
+                .gap(px(4.))
+                .child(
+                    Checkbox::new("close-to-tray")
+                        .label(CLOSE_TO_TRAY_LABEL)
+                        .checked(close_to_tray)
+                        .on_click(move |checked, _, cx| {
+                            let checked = *checked;
+                            let _ = page.update(cx, |page, cx| {
+                                page.state.update(cx, |state, _| {
+                                    state.settings.window.close_to_tray = checked
+                                });
+                                cx.emit(WindowSettingsChanged);
+                                cx.notify();
+                            });
+                        }),
+                )
+                .child(
+                    div()
+                        .pl(px(24.))
+                        .text_size(px(12.))
+                        .text_color(cx.theme().muted_foreground)
+                        .child(CLOSE_TO_TRAY_HELP),
+                ),
+        )
+    }
+
     fn font_row(
         &self,
         label: &'static str,
@@ -166,6 +205,7 @@ impl Render for SettingsPage {
             v_flex()
                 .gap(px(20.))
                 .child(page_header("Settings", PAGE_DESCRIPTION, cx))
+                .child(self.window_card(cx))
                 .child(
                     card(cx)
                         .child(

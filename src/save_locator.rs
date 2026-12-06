@@ -16,23 +16,26 @@ const STEAM_ID_MASK: &str = "•••••••••";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SaveProfile {
     pub save_path: PathBuf,
-    pub modified: SystemTime,
+    /// The newest modification time in the profile folder: the folder itself
+    /// and every file in it, so the profile being played comes first.
+    pub last_activity: SystemTime,
 }
 
-/// Every Steam profile folder that holds an `ER0000.sl2`, newest save first.
-/// Never empty, so `newest` needs no `Option`.
+/// Every Steam profile folder that holds an `ER0000.sl2`, most recently
+/// active first.
+/// Never empty, so `most_active` needs no `Option`.
 #[derive(Debug, PartialEq, Eq)]
 pub struct DetectedSaves {
-    profiles_newest_first: Vec<SaveProfile>,
+    profiles_most_active_first: Vec<SaveProfile>,
 }
 
 impl DetectedSaves {
-    pub fn newest(&self) -> &SaveProfile {
-        &self.profiles_newest_first[0]
+    pub fn most_active(&self) -> &SaveProfile {
+        &self.profiles_most_active_first[0]
     }
 
     pub fn profiles(&self) -> &[SaveProfile] {
-        &self.profiles_newest_first
+        &self.profiles_most_active_first
     }
 }
 
@@ -94,13 +97,15 @@ pub fn detect_saves_in(save_root: &Path) -> Result<DetectedSaves, LocateError> {
         .filter_map(Result::ok)
         .filter(|entry| is_steam_id(&entry.file_name()))
         .filter_map(|entry| {
-            let save_path = entry.path().join(SAVE_FILE_NAME);
-            let metadata = fs::metadata(&save_path).ok()?;
-            let modified = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);
-            metadata.is_file().then_some(SaveProfile {
-                save_path,
-                modified,
-            })
+            let profile_folder = entry.path();
+            let save_path = profile_folder.join(SAVE_FILE_NAME);
+            fs::metadata(&save_path)
+                .ok()?
+                .is_file()
+                .then(|| SaveProfile {
+                    save_path,
+                    last_activity: last_activity(&profile_folder),
+                })
         })
         .collect();
     if profiles.is_empty() {
@@ -110,13 +115,32 @@ pub fn detect_saves_in(save_root: &Path) -> Result<DetectedSaves, LocateError> {
     }
     profiles.sort_by(|first, second| {
         second
-            .modified
-            .cmp(&first.modified)
+            .last_activity
+            .cmp(&first.last_activity)
             .then_with(|| first.save_path.cmp(&second.save_path))
     });
     Ok(DetectedSaves {
-        profiles_newest_first: profiles,
+        profiles_most_active_first: profiles,
     })
+}
+
+/// Writing a file updates only that file's time; creating or renaming one
+/// (the game replaces its save) updates the folder's. Only metadata is read.
+fn last_activity(profile_folder: &Path) -> SystemTime {
+    let folder_time = modified_time(fs::metadata(profile_folder));
+    let newest_file_time = fs::read_dir(profile_folder)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|entry| modified_time(entry.metadata()))
+        .max();
+    newest_file_time.map_or(folder_time, |file_time| file_time.max(folder_time))
+}
+
+fn modified_time(metadata: io::Result<fs::Metadata>) -> SystemTime {
+    metadata
+        .and_then(|metadata| metadata.modified())
+        .unwrap_or(SystemTime::UNIX_EPOCH)
 }
 
 /// The Steam ID folder shown as its first 8 digits followed by `•`, so paths
@@ -222,7 +246,7 @@ mod tests {
 
         let detected = detect_saves_in(scratch.path()).unwrap();
 
-        assert_eq!(detected.newest().save_path, save_path);
+        assert_eq!(detected.most_active().save_path, save_path);
         assert_eq!(save_paths(&detected), [save_path.as_path()]);
     }
 
@@ -251,7 +275,7 @@ mod tests {
     }
 
     #[test]
-    fn lists_every_profile_newest_first() {
+    fn lists_every_profile_most_active_first() {
         let scratch = ScratchDir::new("locator-newest");
         let older_save = create_save(scratch.path(), FIRST_FAKE_STEAM_ID, SAVE_FILE_NAME);
         let newer_save = create_save(scratch.path(), SECOND_FAKE_STEAM_ID, SAVE_FILE_NAME);
@@ -261,7 +285,7 @@ mod tests {
 
         let detected = detect_saves_in(scratch.path()).unwrap();
 
-        assert_eq!(detected.newest().save_path, newer_save);
+        assert_eq!(detected.most_active().save_path, newer_save);
         assert_eq!(
             save_paths(&detected),
             [newer_save.as_path(), older_save.as_path()]
@@ -286,5 +310,39 @@ mod tests {
             detect_saves_in(&scratch.path().join("missing")),
             Err(LocateError::CannotListSaveRoot { .. })
         ));
+    }
+
+    #[test]
+    fn a_newer_file_beside_the_save_marks_the_profile_as_active() {
+        let scratch = ScratchDir::new("locator-active-by-folder");
+        let first_save = create_save(scratch.path(), FIRST_FAKE_STEAM_ID, SAVE_FILE_NAME);
+        let second_save = create_save(scratch.path(), SECOND_FAKE_STEAM_ID, SAVE_FILE_NAME);
+        let now = SystemTime::now();
+        set_modified(&first_save, now - Duration::from_secs(3600));
+        set_modified(&second_save, now - Duration::from_secs(1800));
+        let first_backup = first_save.with_file_name("ER0000.sl2.bak");
+        fs::write(&first_backup, b"backup").unwrap();
+        set_modified(&first_backup, now);
+
+        let detected = detect_saves_in(scratch.path()).unwrap();
+
+        assert_eq!(detected.most_active().save_path, first_save);
+    }
+
+    #[test]
+    fn last_activity_is_the_newest_time_in_the_profile_folder() {
+        let scratch = ScratchDir::new("locator-last-activity");
+        let save_path = create_save(scratch.path(), FIRST_FAKE_STEAM_ID, SAVE_FILE_NAME);
+        let now = SystemTime::now();
+        let older = now - Duration::from_secs(7200);
+        set_modified(&save_path, older);
+        let cloud_file = save_path.with_file_name("steam_autocloud.vdf");
+        fs::write(&cloud_file, b"cloud").unwrap();
+        set_modified(&cloud_file, older + Duration::from_secs(60));
+
+        let detected = detect_saves_in(scratch.path()).unwrap();
+
+        // The folder itself was written just now, when the files were created.
+        assert!(detected.most_active().last_activity > older + Duration::from_secs(60));
     }
 }

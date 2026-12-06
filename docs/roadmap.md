@@ -5,7 +5,7 @@ Last updated: 2026-12-05
 ## Done
 
 - [x] Read-only real-time watcher (`notify`, folder watch, debounce, safe snapshot, retry, torn-read detection, skip when hash is unchanged).
-- [x] Save path auto-detection (Steam profile folder with the newest `ER0000.sl2`), optional path argument.
+- [x] Save path auto-detection (the most recently active Steam profile folder holding an `ER0000.sl2`), optional path argument.
 - [x] Basic format verified against the real save: unencrypted BND4, slot offsets, MD5, ProfileSummary, gaitem table, PlayerGameData (attributes, level, runes, name).
 
 ## Save parser
@@ -35,7 +35,7 @@ Design: [superpowers/specs/2026-12-05-save-parser-design.md](superpowers/specs/2
 
 ## GUI (GPUI)
 
-Design: [gui/README.md](gui/README.md). Status: **in progress** (Part 1: shell, save file bar, Stdout page).
+Design: [gui/README.md](gui/README.md). Status: **done** (Part 1: shell, save file bar, Stdout and Settings pages; Part 2: Discord Rich Presence).
 
 - [x] Screen design: layout, save file bar states, Stdout page, Discord page
 - [x] Split shared code into `src/lib.rs`; GUI binary behind a `gui` feature
@@ -45,7 +45,11 @@ Design: [gui/README.md](gui/README.md). Status: **in progress** (Part 1: shell, 
 - [x] Stdout page
 - [x] Bundled fonts (Inter, JetBrains Mono) + Settings page to choose installed fonts
 - [x] Discord client detection (named pipe listing; badge Running / Offline)
-- [ ] Discord IPC client + Discord page
+- [x] Follow the active Steam profile (newest time of the profile folder or any file in it), live in the GUI; Profile 1 follows, others pin
+- [x] Connect while Elden Ring runs (process-list check every 5 s, no hook or memory reads); the client retries without waiting for the pipe listing and notices Discord quitting through the pipe itself
+- [x] Close to system tray (Settings checkbox, on by default; tray icon with Open / Quit)
+- [x] Discord IPC client + Discord page (IPC client, connection states, rate limit, and the full page: Application, Text, Timestamp, Large/Small image, Buttons, Account, Preview, actions); live-checked against the Discord client
+- [ ] Discord avatar image (needs an HTTP client; the Account card shows the initial letter)
 
 ## Next (separate projects)
 

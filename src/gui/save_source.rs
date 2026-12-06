@@ -41,7 +41,7 @@ impl SaveSource {
     }
 
     /// The path the CLI needs to watch the same file; `None` when its own
-    /// detection (newest profile) already picks it.
+    /// detection (most active profile) already picks it.
     pub fn cli_save_path(&self) -> Option<&Path> {
         match self {
             Self::Detected { .. } | Self::NotFound { .. } => None,
@@ -85,7 +85,7 @@ pub fn resolve_save_source(
         .collect();
     if profiles.len() == 1 {
         return SaveSource::Detected {
-            path: detected.newest().save_path.clone(),
+            path: detected.most_active().save_path.clone(),
         };
     }
     let selected = selected_profile
@@ -94,9 +94,38 @@ pub fn resolve_save_source(
     SaveSource::SeveralProfiles { profiles, selected }
 }
 
+/// Whether a fresh detection found the player on another profile. A manual or
+/// unreadable save is never switched away, and a pinned profile resolves to
+/// itself, so neither moves.
+pub fn moved_to_another_profile(current: &SaveSource, fresh: &SaveSource) -> bool {
+    let follows_detection = |source: &SaveSource| {
+        matches!(
+            source,
+            SaveSource::Detected { .. } | SaveSource::SeveralProfiles { .. }
+        )
+    };
+    follows_detection(current)
+        && follows_detection(fresh)
+        && current.watched_path() != fresh.watched_path()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProfileChoice {
+    /// Profile 1 is always the active one, so choosing it means "follow".
+    FollowActive,
+    Pin(PathBuf),
+}
+
+pub fn profile_choice(profiles: &[PathBuf], index: usize) -> Option<ProfileChoice> {
+    match index {
+        0 if !profiles.is_empty() => Some(ProfileChoice::FollowActive),
+        _ => profiles.get(index).cloned().map(ProfileChoice::Pin),
+    }
+}
+
 pub fn profile_label(index: usize) -> String {
     if index == 0 {
-        "Profile 1 (last played)".to_string()
+        "Profile 1 (active)".to_string()
     } else {
         format!("Profile {}", index + 1)
     }
@@ -178,7 +207,7 @@ mod tests {
     }
 
     #[test]
-    fn two_profiles_select_newest_by_default() {
+    fn two_profiles_select_the_most_active_by_default() {
         let scratch = ScratchDir::new("source_two");
         let older = create_save(
             scratch.path(),
@@ -270,9 +299,94 @@ mod tests {
         );
     }
 
+    fn several(profiles: &[&PathBuf], selected: usize) -> SaveSource {
+        SaveSource::SeveralProfiles {
+            profiles: profiles.iter().map(|path| (*path).clone()).collect(),
+            selected,
+        }
+    }
+
     #[test]
-    fn profile_labels() {
-        assert_eq!(profile_label(0), "Profile 1 (last played)");
+    fn a_profile_that_became_active_is_followed() {
+        let first = PathBuf::from(r"C:\EldenRing\76561190000000001\ER0000.sl2");
+        let second = PathBuf::from(r"C:\EldenRing\76561190000000002\ER0000.sl2");
+
+        let watching = several(&[&first, &second], 0);
+        let fresh = several(&[&second, &first], 0);
+
+        assert!(moved_to_another_profile(&watching, &fresh));
+    }
+
+    #[test]
+    fn the_same_profile_still_active_is_not_a_move() {
+        let first = PathBuf::from(r"C:\EldenRing\76561190000000001\ER0000.sl2");
+        let second = PathBuf::from(r"C:\EldenRing\76561190000000002\ER0000.sl2");
+
+        assert!(!moved_to_another_profile(
+            &several(&[&first, &second], 0),
+            &several(&[&first, &second], 0)
+        ));
+        // A pinned profile resolves to itself even when another is newer.
+        assert!(!moved_to_another_profile(
+            &several(&[&first, &second], 1),
+            &several(&[&second, &first], 0)
+        ));
+    }
+
+    #[test]
+    fn a_new_profile_folder_that_is_active_is_followed() {
+        let first = PathBuf::from(r"C:\EldenRing\76561190000000001\ER0000.sl2");
+        let second = PathBuf::from(r"C:\EldenRing\76561190000000002\ER0000.sl2");
+
+        assert!(moved_to_another_profile(
+            &SaveSource::Detected {
+                path: first.clone()
+            },
+            &several(&[&second, &first], 0)
+        ));
+    }
+
+    #[test]
+    fn a_manual_or_unreadable_save_is_never_switched_away() {
+        let first = PathBuf::from(r"C:\EldenRing\76561190000000001\ER0000.sl2");
+        let second = PathBuf::from(r"C:\EldenRing\76561190000000002\ER0000.sl2");
+        let fresh = several(&[&second, &first], 0);
+
+        assert!(!moved_to_another_profile(
+            &SaveSource::Manual {
+                path: first.clone()
+            },
+            &fresh
+        ));
+        assert!(!moved_to_another_profile(
+            &SaveSource::Unreadable {
+                path: first.clone(),
+                message: "bad magic".into()
+            },
+            &fresh
+        ));
+    }
+
+    #[test]
+    fn choosing_the_active_profile_follows_detection_and_others_pin() {
+        let first = PathBuf::from(r"C:\EldenRing\76561190000000001\ER0000.sl2");
+        let second = PathBuf::from(r"C:\EldenRing\76561190000000002\ER0000.sl2");
+        let profiles = [first, second.clone()];
+
+        assert_eq!(
+            profile_choice(&profiles, 0),
+            Some(ProfileChoice::FollowActive)
+        );
+        assert_eq!(
+            profile_choice(&profiles, 1),
+            Some(ProfileChoice::Pin(second))
+        );
+        assert_eq!(profile_choice(&profiles, 2), None);
+    }
+
+    #[test]
+    fn the_first_profile_is_labelled_active() {
+        assert_eq!(profile_label(0), "Profile 1 (active)");
         assert_eq!(profile_label(1), "Profile 2");
     }
 }

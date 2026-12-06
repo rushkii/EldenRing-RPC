@@ -4,17 +4,17 @@ Guidance for Claude when working in this repo. Full details live in `docs/`; thi
 
 ## Project
 
-Rust (crate `safe-watch`, edition 2021, dependencies: `notify 6`, `md-5`, `serde`, `serde_json`; GUI feature adds `gpui-kit =0.12.0`, `futures`, `chrono`). The program watches Elden Ring's `ER0000.sl2` in real time, parses its contents, prints one line per change to stdout (text, JSON, or pretty-printed JSON), and will be used for Discord Rich Presence.
+Rust (crate `safe-watch`, edition 2021, dependencies: `notify 6`, `md-5`, `serde`, `serde_json`; GUI feature adds `gpui-kit =0.12.0`, `futures`, `chrono`, `raw-window-handle`, and on Windows `windows 0.62` for the tray). The program watches Elden Ring's `ER0000.sl2` in real time, parses its contents, prints one line per change to stdout (text, JSON, or pretty-printed JSON), and will be used for Discord Rich Presence.
 
-- Code: `src/lib.rs` (library crate `safe_watch`, shared by CLI and GUI), `src/main.rs` (CLI wiring only), `src/cli.rs` (args), `src/config.rs` (file names + timing constants), `src/save_locator.rs` (finds the save under `%APPDATA%\EldenRing\<steam id>\`), `src/snapshot.rs` (safe read-only file read), `src/watcher.rs` (folder watch, debounce, change detection), `src/temp_copy.rs` (temp copy), `src/pipeline.rs` (shared temp copy + parse step), `src/app.rs` (CLI per-change handler), `src/discord/` (Discord client detection), `src/active_slot.rs` (current slot), `src/output/{text,json}.rs` (formatters), `src/test_scratch.rs` (test-only scratch dirs), `src/save/` (parser: `bnd4`, `summary`, `slot`, `player`, `types`, `reader`, `error`). Module table: `docs/workflow.md`.
+- Code: `src/lib.rs` (library crate `safe_watch`, shared by CLI and GUI), `src/main.rs` (CLI wiring only), `src/cli.rs` (args), `src/config.rs` (file names + timing constants), `src/save_locator.rs` (finds the save under `%APPDATA%\EldenRing\<steam id>\`), `src/snapshot.rs` (safe read-only file read), `src/watcher.rs` (folder watch, debounce, change detection), `src/temp_copy.rs` (temp copy), `src/pipeline.rs` (shared temp copy + parse step), `src/app.rs` (CLI per-change handler), `src/discord/` (Discord IPC client: `detect`, `ipc`, `settings`, `activity`, `rate_limit`, `session`, `client`), `src/active_slot.rs` (current slot), `src/output/{text,json}.rs` (formatters), `src/test_scratch.rs` (test-only scratch dirs), `src/save/` (parser: `bnd4`, `summary`, `slot`, `player`, `types`, `reader`, `error`). Module table: `docs/workflow.md`.
 - Status and phases: `docs/roadmap.md`.
 - Program flow: `docs/workflow.md`.
 - Parser design: `docs/superpowers/specs/2026-12-05-save-parser-design.md`.
-- GUI (GPUI, behind the `gui` feature; Part 1 implemented, Discord is Part 2): code in `src/gui/` + `src/bin/gui.rs`, bundled fonts in `assets/fonts/`; design in `docs/gui/`, `docs/ui/`, `docs/pages/`.
+- GUI (GPUI, behind the `gui` feature; Parts 1 and 2, including Discord Rich Presence, implemented): code in `src/gui/` + `src/bin/gui.rs`, bundled fonts in `assets/fonts/`; design in `docs/gui/`, `docs/ui/`, `docs/pages/`.
 
 ## Rules that must never be broken
 
-1. **Never write to the original save** (`%APPDATA%\EldenRing\...`). Only read-only `File::open`, `fs::metadata`, and `fs::read_dir` (to find the profile folder). No `fs::copy`, rename, delete, or truncate on that file.
+1. **Never write to the original save** (`%APPDATA%\EldenRing\...`). Only read-only `File::open`, `fs::metadata`, and `fs::read_dir` (to find the profile folder and to list a profile folder's entries, metadata only). No `fs::copy`, rename, delete, or truncate on that file.
 2. The original file is opened → read fully into memory → closed within one scope. Never store the handle.
 3. Parse from the copy in `%TEMP%\eldenring-rpc\` or from a buffer. The parser takes `&[u8]`, not a path.
 4. Manual experiments (Python, `xxd`) on the save are also **read-only** (`open(..., 'rb')`).

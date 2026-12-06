@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::{
     config::APP_DATA_DIR_NAME,
+    discord::settings::DiscordSettings,
     gui::{
         cli_line::single_line_template,
         fonts::{BUNDLED_MONO_FONT, BUNDLED_UI_FONT},
@@ -52,6 +53,22 @@ impl Default for FontSettings {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WindowSettings {
+    /// The close button hides the window to the notification area instead of
+    /// quitting, so the presence keeps updating.
+    pub close_to_tray: bool,
+}
+
+impl Default for WindowSettings {
+    fn default() -> Self {
+        Self {
+            close_to_tray: true,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GuiSettings {
@@ -59,6 +76,8 @@ pub struct GuiSettings {
     pub fonts: FontSettings,
     pub manual_save_path: Option<PathBuf>,
     pub selected_profile: Option<PathBuf>,
+    pub discord: DiscordSettings,
+    pub window: WindowSettings,
 }
 
 #[derive(Debug)]
@@ -113,49 +132,70 @@ pub fn load_settings(path: &Path) -> GuiSettings {
             return GuiSettings::default();
         }
     };
-    let mut settings = settings_from_json(&stored);
+    let mut settings = lenient_merge(&stored, GuiSettings::default());
     settings.stdout.text_template = single_line_template(&settings.stdout.text_template);
     settings
 }
 
-// Field by field, so one hand-edited mistake resets only that field.
-fn settings_from_json(stored: &Value) -> GuiSettings {
-    let defaults = GuiSettings::default();
-    let stdout = stored.get("stdout");
-    let fonts = stored.get("fonts");
-    GuiSettings {
-        stdout: StdoutSettings {
-            output_mode: field_or(stdout, "stdout.output_mode", defaults.stdout.output_mode),
-            text_template: field_or(
-                stdout,
-                "stdout.text_template",
-                defaults.stdout.text_template,
-            ),
-        },
-        fonts: FontSettings {
-            ui_font_family: field_or(fonts, "fonts.ui_font_family", defaults.fonts.ui_font_family),
-            mono_font_family: field_or(
-                fonts,
-                "fonts.mono_font_family",
-                defaults.fonts.mono_font_family,
-            ),
-        },
-        manual_save_path: field_or(Some(stored), "manual_save_path", defaults.manual_save_path),
-        selected_profile: field_or(Some(stored), "selected_profile", defaults.selected_profile),
+/// Applies `stored` over `defaults` one leaf at a time, so one hand-edited
+/// mistake resets only that field. Arrays and `null` defaults are leaves.
+fn lenient_merge<T: Serialize + DeserializeOwned>(stored: &Value, defaults: T) -> T {
+    let mut merged = match serde_json::to_value(&defaults) {
+        Ok(merged) => merged,
+        Err(_) => return defaults,
+    };
+    let mut leaf_paths = Vec::new();
+    collect_leaf_paths(&merged, stored, &mut Vec::new(), &mut leaf_paths);
+    for leaf_path in leaf_paths {
+        let Some(stored_leaf) = value_at(stored, &leaf_path).cloned() else {
+            continue;
+        };
+        let Some(slot) = value_at_mut(&mut merged, &leaf_path) else {
+            continue;
+        };
+        let default_leaf = std::mem::replace(slot, stored_leaf);
+        if let Err(error) = T::deserialize(&merged) {
+            eprintln!(
+                "warning: setting {} is invalid ({error}); using its default",
+                leaf_path.join(".")
+            );
+            if let Some(slot) = value_at_mut(&mut merged, &leaf_path) {
+                *slot = default_leaf;
+            }
+        }
+    }
+    T::deserialize(&merged).unwrap_or(defaults)
+}
+
+fn collect_leaf_paths(
+    defaults: &Value,
+    stored: &Value,
+    prefix: &mut Vec<String>,
+    leaf_paths: &mut Vec<Vec<String>>,
+) {
+    let (Value::Object(default_fields), Value::Object(stored_fields)) = (defaults, stored) else {
+        return;
+    };
+    for (key, stored_value) in stored_fields {
+        let Some(default_value) = default_fields.get(key) else {
+            continue;
+        };
+        prefix.push(key.clone());
+        if default_value.is_object() && stored_value.is_object() {
+            collect_leaf_paths(default_value, stored_value, prefix, leaf_paths);
+        } else {
+            leaf_paths.push(prefix.clone());
+        }
+        prefix.pop();
     }
 }
 
-/// `dotted_name`'s last segment is the key inside `section`; the full name is
-/// only for the warning.
-fn field_or<T: DeserializeOwned>(section: Option<&Value>, dotted_name: &str, default: T) -> T {
-    let key = dotted_name.rsplit('.').next().unwrap_or(dotted_name);
-    let Some(stored) = section.and_then(|section| section.get(key)) else {
-        return default;
-    };
-    T::deserialize(stored).unwrap_or_else(|error| {
-        eprintln!("warning: setting {dotted_name} is invalid ({error}); using its default");
-        default
-    })
+fn value_at<'a>(root: &'a Value, path: &[String]) -> Option<&'a Value> {
+    path.iter().try_fold(root, |value, key| value.get(key))
+}
+
+fn value_at_mut<'a>(root: &'a mut Value, path: &[String]) -> Option<&'a mut Value> {
+    path.iter().try_fold(root, |value, key| value.get_mut(key))
 }
 
 /// Writes atomically (temp file, then rename) and never inside `save_root`.
@@ -303,5 +343,72 @@ mod tests {
             settings_path(appdata),
             appdata.join("eldenring-rpc").join("settings.json")
         );
+    }
+
+    #[test]
+    fn discord_section_round_trips() {
+        let scratch = ScratchDir::new("settings_discord_round_trip");
+        let save_root = scratch.path().join("EldenRing");
+        let path = scratch.path().join("eldenring-rpc").join("settings.json");
+        let mut settings = GuiSettings::default();
+        settings.discord.application_id = "123456".to_string();
+        settings.discord.details = "{name} Lv {level}".to_string();
+        settings.discord.party_size = 2;
+        settings.discord.custom_start_ms = Some(1_700_000_000_000);
+        settings.discord.buttons[1].text = "Wiki".to_string();
+        settings.discord.buttons[1].url = "https://example.com".to_string();
+
+        save_settings(&path, &save_root, &settings).unwrap();
+
+        assert_eq!(load_settings(&path), settings);
+    }
+
+    #[test]
+    fn invalid_discord_field_keeps_the_rest() {
+        let scratch = ScratchDir::new("settings_invalid_discord_field");
+        let path = scratch.path().join("settings.json");
+        fs::write(
+            &path,
+            br#"{"discord":{"activity_type":"streaming","details":"{name}"}}"#,
+        )
+        .unwrap();
+
+        let settings = load_settings(&path);
+
+        assert_eq!(
+            settings.discord.activity_type,
+            crate::discord::settings::ActivityType::Playing
+        );
+        assert_eq!(settings.discord.details, "{name}");
+    }
+
+    #[test]
+    fn older_file_without_discord_gets_defaults() {
+        let scratch = ScratchDir::new("settings_without_discord");
+        let path = scratch.path().join("settings.json");
+        fs::write(&path, br#"{"stdout": {"output_mode": "json"}}"#).unwrap();
+
+        let settings = load_settings(&path);
+
+        assert_eq!(settings.stdout.output_mode, OutputMode::Json);
+        assert_eq!(settings.discord, DiscordSettings::default());
+    }
+
+    #[test]
+    fn closing_to_the_tray_is_on_by_default() {
+        let scratch = ScratchDir::new("settings_without_window");
+        let path = scratch.path().join("settings.json");
+        fs::write(&path, br#"{"stdout": {"output_mode": "json"}}"#).unwrap();
+
+        assert!(load_settings(&path).window.close_to_tray);
+    }
+
+    #[test]
+    fn a_stored_close_to_tray_choice_is_kept() {
+        let scratch = ScratchDir::new("settings_close_to_tray_off");
+        let path = scratch.path().join("settings.json");
+        fs::write(&path, br#"{"window": {"close_to_tray": false}}"#).unwrap();
+
+        assert!(!load_settings(&path).window.close_to_tray);
     }
 }

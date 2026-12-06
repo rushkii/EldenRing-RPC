@@ -1,6 +1,6 @@
 # GUI: Overview
 
-Status: **Part 1 implemented** (shell, save file bar, Stdout page, Settings page with font choice; `cargo run --features gui --bin eldenring-rpc-gui`). Discord (Part 2) is design only. The CLI (`safe-watch`) builds without any GUI code.
+Status: **Parts 1 and 2 implemented** (shell, save file bar, Stdout page, Settings page, Discord Rich Presence page with its IPC client, close to tray; `cargo run --features gui --bin eldenring-rpc-gui`). The CLI (`safe-watch`) builds without any GUI code.
 
 The GUI is a native desktop window for EldenRing-RPC. It reuses the existing watcher and parser, shows the active character, lets the user shape the stdout line, and drives Discord Rich Presence from the save.
 
@@ -40,4 +40,4 @@ Design canvas (interactive mockups of every screen): <https://claude.ai/artifact
 
 In scope: Windows (the only platform the save path detection targets), `.sl2` saves, one window, two pages.
 
-Out of scope: `.co2` (Seamless Co-op) and console saves, save editing of any kind, tray icon and autostart (possible later), localization.
+Out of scope: `.co2` (Seamless Co-op) and console saves, save editing of any kind, autostart (possible later). The tray icon exists only to keep the app running while its window is hidden ([settings-page.md](../pages/settings-page.md#tray-icon)), localization.

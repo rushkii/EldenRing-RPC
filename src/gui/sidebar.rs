@@ -70,7 +70,7 @@ pub fn sidebar(
                     IconName::Radio,
                     "Discord",
                     page == Page::Discord,
-                    Some(discord_badge(state.discord, cx)),
+                    Some(discord_badge(&state.discord, cx)),
                     Some(on_open_discord),
                     cx,
                 )),
@@ -88,15 +88,16 @@ pub fn sidebar(
         .child(character_card(state, on_open_stdout, cx))
 }
 
-fn discord_badge(discord: DiscordStatus, cx: &App) -> (&'static str, Hsla, Hsla) {
+pub fn discord_badge(discord: &DiscordStatus, cx: &App) -> (&'static str, Hsla, Hsla) {
     let colors = AppColors::global(cx);
+    let label = discord.label();
     match discord {
-        DiscordStatus::Running { .. } => (discord.label(), colors.success, colors.success_fill),
-        DiscordStatus::Offline => (
-            discord.label(),
-            cx.theme().muted_foreground,
-            cx.theme().muted,
-        ),
+        DiscordStatus::Running { .. } | DiscordStatus::Connected { .. } => {
+            (label, colors.success, colors.success_fill)
+        }
+        DiscordStatus::Connecting { .. } => (label, colors.warning, colors.warning_fill),
+        DiscordStatus::Error { .. } => (label, colors.destructive_text, colors.destructive_fill),
+        DiscordStatus::Offline => (label, cx.theme().muted_foreground, cx.theme().muted),
     }
 }
 
