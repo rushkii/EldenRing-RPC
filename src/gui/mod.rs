@@ -13,6 +13,8 @@ pub mod sidebar;
 pub mod status_bar;
 pub mod stdout_sink;
 pub mod theme;
+pub mod tray;
 pub mod widgets;
 pub mod window_controls;
+pub mod window_visibility;
 pub mod workspace;

@@ -53,6 +53,22 @@ impl Default for FontSettings {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WindowSettings {
+    /// The close button hides the window to the notification area instead of
+    /// quitting, so the presence keeps updating.
+    pub close_to_tray: bool,
+}
+
+impl Default for WindowSettings {
+    fn default() -> Self {
+        Self {
+            close_to_tray: true,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GuiSettings {
@@ -61,6 +77,7 @@ pub struct GuiSettings {
     pub manual_save_path: Option<PathBuf>,
     pub selected_profile: Option<PathBuf>,
     pub discord: DiscordSettings,
+    pub window: WindowSettings,
 }
 
 #[derive(Debug)]
@@ -375,5 +392,23 @@ mod tests {
 
         assert_eq!(settings.stdout.output_mode, OutputMode::Json);
         assert_eq!(settings.discord, DiscordSettings::default());
+    }
+
+    #[test]
+    fn closing_to_the_tray_is_on_by_default() {
+        let scratch = ScratchDir::new("settings_without_window");
+        let path = scratch.path().join("settings.json");
+        fs::write(&path, br#"{"stdout": {"output_mode": "json"}}"#).unwrap();
+
+        assert!(load_settings(&path).window.close_to_tray);
+    }
+
+    #[test]
+    fn a_stored_close_to_tray_choice_is_kept() {
+        let scratch = ScratchDir::new("settings_close_to_tray_off");
+        let path = scratch.path().join("settings.json");
+        fs::write(&path, br#"{"window": {"close_to_tray": false}}"#).unwrap();
+
+        assert!(!load_settings(&path).window.close_to_tray);
     }
 }

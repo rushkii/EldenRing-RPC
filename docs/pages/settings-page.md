@@ -8,6 +8,11 @@ App-wide preferences that are not tied to one output. Opened from the **Settings
 Settings
 Stored in %APPDATA%\eldenring-rpc\settings.json.
 
+┌ Window ──────────────────────────────────────────────────────┐
+│ [x] Close to system tray                                     │
+│     The close button keeps EldenRing RPC running in the …    │
+└──────────────────────────────────────────────────────────────┘
+
 ┌ Fonts ───────────────────────────── [Reset to bundled fonts] ┐
 │ Interface                                   [Inter        ▾] │
 │ Used for all interface text.                                 │
@@ -18,6 +23,21 @@ Stored in %APPDATA%\eldenring-rpc\settings.json.
 ```
 
 One column, max width 720 px.
+
+## Window card
+
+- **Close to system tray** checkbox, saved as `window.close_to_tray`, **on** by default (also for settings files written before it existed).
+- On: the window close button (and Alt+F4) hides the window instead of quitting. The app keeps watching the save and updating Discord. The notification-area icon brings it back.
+- Off: the close button quits, as before.
+- If the tray icon could not be created, the close button always quits, so the app never hides with no way back.
+
+## Tray icon
+
+- Shown while the app runs, whatever the checkbox says. Tooltip: "EldenRing RPC". Icon: the generic Windows application icon for now (the app has no icon resource yet).
+- Left-click or double-click: shows the window, restores it if minimized, and brings it to the front.
+- Right-click menu: **Open EldenRing RPC** (default item), separator, **Quit**. Quit flushes a pending settings save and exits; Discord clears the presence when the pipe closes.
+- Added again when Explorer restarts (`TaskbarCreated`); removed when the app exits.
+- Launching the app again while it is hidden starts a second copy; there is no single-instance check yet.
 
 ## Fonts card
 

@@ -5978,8 +5978,10 @@ dependencies = [
  "gpui-kit",
  "md-5",
  "notify 6.1.1",
+ "raw-window-handle",
  "serde",
  "serde_json",
+ "windows 0.62.2",
 ]
 
 [[package]]

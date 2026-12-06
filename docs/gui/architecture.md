@@ -42,7 +42,7 @@ struct AppState {
 }
 ```
 
-Settings (`StdoutSettings`, `FontSettings`, `DiscordSettings`, manual save path, selected profile) persist; runtime fields do not.
+Settings (`StdoutSettings`, `FontSettings`, `DiscordSettings`, `WindowSettings`, manual save path, selected profile) persist; runtime fields do not.
 
 ## Modules
 
@@ -53,9 +53,11 @@ Settings (`StdoutSettings`, `FontSettings`, `DiscordSettings`, manual save path,
 | `src/gui/save_source.rs` | `SaveSource` states on top of the shared `save_locator::detect_saves` (manual path, profile choice); no detection code of its own ([save-path-bar.md](../ui/save-path-bar.md)) |
 | `src/gui/settings.rs` | Load/save settings JSON |
 | `src/gui/fonts.rs` | Bundled fonts (`register_bundled_fonts`), font choices and the fallback for an uninstalled family |
-| `src/gui/pages/settings.rs` | Settings page (fonts) |
+| `src/gui/pages/settings.rs` | Settings page (window behavior, fonts) |
+| `src/gui/tray/` | Notification-area icon on its own thread with a hidden owner window and message loop; sends `TrayEvent::ShowWindow` / `Quit` over a channel. Win32 calls through the `windows` crate (`win32.rs`); the click and menu mapping is GPUI-free and tested (`mod.rs`) |
+| `src/gui/window_visibility.rs` | Hides the main window to the tray and shows it again through its native handle (GPUI has no per-window hide on Windows) |
 | `src/gui/widgets/card.rs` | Card, card title, and page header shared by the pages |
-| `src/gui/workspace.rs` | Root view: layout regions, key bindings, save feed lifecycle, settings persistence (flushed on close), 2 s save-presence check (the `is_file` runs on the background executor); owns the `DiscordClient` (auto-connects when an Application ID is set, re-sends Connect when detection sees Discord quit while a connection is wanted) and rebuilds the presence on every save change. Client events are read by a blocking `recv` on the background executor and applied to `AppState` on the UI thread |
+| `src/gui/workspace.rs` | Root view: layout regions, key bindings, save feed lifecycle, settings persistence (flushed on close), 2 s save-presence check (the `is_file` runs on the background executor); owns the `DiscordClient` (auto-connects when an Application ID is set, re-sends Connect when detection sees Discord quit while a connection is wanted) and rebuilds the presence on every save change. Owns the tray: the window's should-close hook hides the window instead of closing when `window.close_to_tray` is on and the tray exists; tray events are read like client events. Client events are read by a blocking `recv` on the background executor and applied to `AppState` on the UI thread |
 | `src/gui/presence_clock.rs` | `PresenceClock` for the activity builder: Unix ms (saturating) and today's local midnight via `chrono::Local` |
 | `src/discord/detect.rs` | Is the Discord client running: lists `//./pipe/` for `discord-ipc-0…9` without connecting |
 | `src/gui/discord_status.rs` | `DiscordStatus` (Offline / Running) shown by the sidebar badge, status bar, and Discord page; polled every 10 s by the workspace |

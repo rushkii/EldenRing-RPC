@@ -26,7 +26,7 @@ use crate::{
         discord_status::{DiscordStatus, OpenSession},
         pages::{
             discord::{DiscordPage, DiscordPageRequest, DiscordSettingsChanged},
-            settings::{FontSettingsChanged, SettingsPage},
+            settings::{FontSettingsChanged, SettingsPage, WindowSettingsChanged},
             stdout::{StdoutPage, StdoutSettingsChanged},
         },
         presence_clock::presence_clock,
@@ -39,7 +39,9 @@ use crate::{
         status_bar::status_bar,
         stdout_sink::StdoutSink,
         theme::apply_fonts,
+        tray::{start_tray, Tray, TrayEvent},
         window_controls::window_controls_row,
+        window_visibility::{hide_window, show_window},
     },
     output::OutputMode,
     save_locator::{detect_saves_in, LocateError},
@@ -109,6 +111,10 @@ pub struct Workspace {
     _presence_task: Task<()>,
     _discord_task: Task<()>,
     _discord_events_task: Task<()>,
+    /// `None` when the icon could not be created; closing then quits, so the
+    /// app never hides with no way back.
+    tray: Option<Tray>,
+    _tray_events_task: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -130,6 +136,7 @@ impl Workspace {
             cx.on_release(|workspace, cx| workspace.flush_pending_settings_save(cx)),
             cx.on_app_quit(|workspace, cx| {
                 workspace.flush_pending_settings_save(cx);
+                workspace.tray = None;
                 futures::future::ready(())
             }),
             cx.subscribe_in(&save_bar, window, Self::on_save_bar_event),
@@ -148,6 +155,10 @@ impl Workspace {
                 |workspace, _, request: &DiscordPageRequest, cx| {
                     workspace.handle_discord_page_request(request, cx)
                 },
+            ),
+            cx.subscribe(
+                &settings_page,
+                |workspace, _, _: &WindowSettingsChanged, cx| workspace.schedule_settings_save(cx),
             ),
             cx.subscribe(
                 &settings_page,
@@ -228,6 +239,21 @@ impl Workspace {
                 }
             }
         });
+        let (tray, tray_events_task) = match start_tray() {
+            Some((tray, events)) => (Some(tray), Some(spawn_tray_events(events, window, cx))),
+            None => (None, None),
+        };
+        let workspace_handle = cx.weak_entity();
+        window.on_window_should_close(cx, move |window, cx| {
+            let close_to_tray = workspace_handle.upgrade().is_some_and(|workspace| {
+                let workspace = workspace.read(cx);
+                workspace.tray.is_some() && workspace.state.read(cx).settings.window.close_to_tray
+            });
+            if close_to_tray {
+                hide_window(window);
+            }
+            !close_to_tray
+        });
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
         let mut workspace = Self {
@@ -249,6 +275,8 @@ impl Workspace {
             _presence_task: presence_task,
             _discord_task: discord_task,
             _discord_events_task: discord_events_task,
+            tray,
+            _tray_events_task: tray_events_task,
             _subscriptions: subscriptions,
         };
         workspace.restart_feed(cx);
@@ -727,6 +755,37 @@ impl Render for Workspace {
                     .child(status_bar),
             )
     }
+}
+
+fn spawn_tray_events(
+    events: std::sync::mpsc::Receiver<TrayEvent>,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) -> Task<()> {
+    cx.spawn_in(window, async move |_, cx| {
+        let mut events = events;
+        loop {
+            // recv blocks, so it runs off the UI thread like the Discord events.
+            let (returned_events, event) = cx
+                .background_executor()
+                .spawn(async move {
+                    let event = events.recv();
+                    (events, event)
+                })
+                .await;
+            events = returned_events;
+            let Ok(event) = event else {
+                break;
+            };
+            let handled = cx.update(|window, cx| match event {
+                TrayEvent::ShowWindow => show_window(window),
+                TrayEvent::Quit => cx.quit(),
+            });
+            if handled.is_err() {
+                break;
+            }
+        }
+    })
 }
 
 #[cfg(test)]

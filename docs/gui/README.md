@@ -40,4 +40,4 @@ Design canvas (interactive mockups of every screen): <https://claude.ai/artifact
 
 In scope: Windows (the only platform the save path detection targets), `.sl2` saves, one window, two pages.
 
-Out of scope: `.co2` (Seamless Co-op) and console saves, save editing of any kind, tray icon and autostart (possible later), localization.
+Out of scope: `.co2` (Seamless Co-op) and console saves, save editing of any kind, autostart (possible later). The tray icon exists only to keep the app running while its window is hidden ([settings-page.md](../pages/settings-page.md#tray-icon)), localization.
