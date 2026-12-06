@@ -175,17 +175,19 @@ One line per change, no embedded newlines. Shape (abbreviated, real values from 
 
 | Module | Responsibility |
 |---|---|
-| `src/main.rs` | Parses CLI args, resolves the save path, wires modules together |
+| `src/lib.rs` | Library crate `safe_watch`: declares the shared modules below, used by the CLI binary and the GUI |
+| `src/main.rs` | CLI binary: parses CLI args, resolves the save path, wires library modules together |
 | `src/cli.rs` | `parse_args`: `--output`, `--format`, `--help`/`-h`, positional save path; `USAGE` text |
 | `src/config.rs` | Save folder and file names, timing constants, temp dir name |
-| `src/save_locator.rs` | `detect_saves`: every Steam ID folder under `%APPDATA%\EldenRing\` holding an `ER0000.sl2`, newest first; typed `LocateError`. Shared by CLI and GUI |
+| `src/save_locator.rs` | `detect_saves`: every Steam ID folder under `%APPDATA%\EldenRing\` holding an `ER0000.sl2`, newest first; typed `LocateError`; `masked_path` shows a Steam ID folder as its first 8 digits + `•` (used in the watcher log and the GUI). Shared by CLI and GUI |
 | `src/snapshot.rs` | `read_stable` (read-only, torn-read check, retry) and `content_hash` |
-| `src/watcher.rs` | Folder watch, event filtering, debounce, skip-if-unchanged |
-| `src/temp_copy.rs` | Writes the snapshot buffer to `%TEMP%\eldenring-rpc\ER0000.sl2`; `is_inside` guard against a copy folder inside the save folder |
-| `src/app.rs` | `SaveChangeHandler`: temp copy, parse, active slot, format, emit one stdout entry per change (one line in `text`/`json`, one multi-line object in `pretty-json`); returns `HandleOutcome::StdoutClosed` on `BrokenPipe` |
+| `src/watcher.rs` | Folder watch, event filtering, debounce, skip-if-unchanged; `watch_file_until` stops within `STOP_POLL_INTERVAL` when asked (GUI path switch) |
+| `src/temp_copy.rs` | Writes the snapshot buffer to `%TEMP%\eldenring-rpc\ER0000.sl2`; `check_watchable` / `is_inside` guard against a copy folder inside the save folder (shared by CLI and GUI) |
+| `src/pipeline.rs` | `SaveProcessor::process`: temp copy, re-read, parse, active slot → `ProcessedSave` or `PipelineError` (kind `TempCopy` or `Parse`); shared by CLI and GUI |
+| `src/app.rs` | `format_entry` / `error_entry` / `emit_line`; `SaveChangeHandler`: temp copy, parse, active slot, format, emit one stdout entry per change (one line in `text`/`json`, one multi-line object in `pretty-json`); returns `HandleOutcome::StdoutClosed` on `BrokenPipe` |
 | `src/active_slot.rs` | `ActiveSlotTracker`: changed slot, else last detected slot, else most play time |
-| `src/output/mod.rs` | Declares the output formatters |
-| `src/output/text.rs` | Default template, placeholder rendering, `text_line` |
+| `src/output/mod.rs` | Declares the output formatters and `OutputMode` (`text`, `json`, `pretty-json`) |
+| `src/output/text.rs` | Default template, `PLACEHOLDER_GROUPS` catalogue, `template_segments` (literal / resolved / unknown), `render_template`, `text_line` |
 | `src/output/json.rs` | `save_changed` and `error` events (`JsonStyle::Compact` NDJSON or `Pretty`), `JSON_SCHEMA_VERSION` |
 | `src/save/mod.rs` | `SaveFile::parse`, `SlotState`, per-slot checksum and summary cross-check |
 | `src/save/bnd4.rs` | Container validation, slot/USER_DATA_10 offsets, MD5 checks |
@@ -206,4 +208,5 @@ One line per change, no embedded newlines. Shape (abbreviated, real values from 
 | `DEBOUNCE` | 300 ms | quiet time before reading |
 | `MAX_RETRIES` | 8 | read attempts per change |
 | `RETRY_DELAY` | 100 ms | base retry delay (grows linearly) |
+| `STOP_POLL_INTERVAL` | 200 ms | how often a stoppable watch checks its stop flag |
 | `TEMP_COPY_DIR_NAME` | `eldenring-rpc` | folder under `%TEMP%` for the copy |

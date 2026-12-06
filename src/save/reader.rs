@@ -58,8 +58,10 @@ impl<'a> SaveReader<'a> {
     pub fn utf16_name(&mut self, char_count: usize) -> Result<String, ParseError> {
         let raw_bytes = self.bytes(char_count.saturating_mul(2))?;
         let units = raw_bytes
-            .chunks_exact(2)
-            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_le_bytes(*pair))
             .take_while(|&unit| unit != 0);
         Ok(char::decode_utf16(units)
             .map(|decoded| decoded.unwrap_or(char::REPLACEMENT_CHARACTER))

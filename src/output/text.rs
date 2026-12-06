@@ -16,32 +16,164 @@ pub fn text_line(save: &SaveFile, active_slot: Option<usize>, template: &str) ->
     }
 }
 
+pub struct PlaceholderGroup {
+    pub name: &'static str,
+    pub keys: &'static [&'static str],
+}
+
+pub const PLACEHOLDER_GROUPS: [PlaceholderGroup; 7] = [
+    PlaceholderGroup {
+        name: "Identity",
+        keys: &["slot", "name", "level", "version"],
+    },
+    PlaceholderGroup {
+        name: "Progress",
+        keys: &["runes", "runes_memory", "map", "playtime"],
+    },
+    PlaceholderGroup {
+        name: "Attributes",
+        keys: &[
+            "vigor",
+            "mind",
+            "endurance",
+            "strength",
+            "dexterity",
+            "intelligence",
+            "faith",
+            "arcane",
+        ],
+    },
+    PlaceholderGroup {
+        name: "Gauges",
+        keys: &[
+            "hp",
+            "hp_max",
+            "hp_base_max",
+            "fp",
+            "fp_max",
+            "fp_base_max",
+            "stamina",
+            "stamina_max",
+            "stamina_base_max",
+        ],
+    },
+    PlaceholderGroup {
+        name: "Status buildup",
+        keys: &[
+            "buildup_poison",
+            "buildup_rot",
+            "buildup_bleed",
+            "buildup_death",
+            "buildup_frost",
+            "buildup_sleep",
+            "buildup_madness",
+        ],
+    },
+    PlaceholderGroup {
+        name: "Character",
+        keys: &[
+            "chr_type",
+            "body_type",
+            "archetype",
+            "voice_type",
+            "starting_gift",
+        ],
+    },
+    PlaceholderGroup {
+        name: "Misc",
+        keys: &[
+            "memory_stones",
+            "extra_talisman_slots",
+            "summon_spirit_level",
+            "total_summons",
+            "coop_successes",
+            "invasion_successes",
+            "invaders_killed",
+            "scadutree_blessing",
+            "revered_spirit_ash_blessing",
+            "great_rune_active",
+            "max_crimson_flasks",
+            "max_cerulean_flasks",
+        ],
+    },
+];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TemplateSegment {
+    Literal(String),
+    Resolved {
+        key: String,
+        value: String,
+    },
+    /// A well-formed `{key}` whose key is not a placeholder, braces included.
+    Unknown(String),
+}
+
+/// The value a placeholder prints, with control characters already replaced.
+pub fn resolved_value(slot: &CharacterSlot, key: &str) -> Option<String> {
+    placeholder_value(slot, key).map(|value| without_control_characters(&value))
+}
+
 /// Unknown keys and malformed braces are copied through unchanged. Control
 /// characters in values become `?` so each change stays on one line.
 pub fn render_template(template: &str, slot: &CharacterSlot) -> String {
-    let mut rendered = String::with_capacity(template.len());
+    template_segments(template, slot)
+        .into_iter()
+        .map(|segment| match segment {
+            TemplateSegment::Literal(text) | TemplateSegment::Unknown(text) => text,
+            TemplateSegment::Resolved { value, .. } => value,
+        })
+        .collect()
+}
+
+pub fn template_segments(template: &str, slot: &CharacterSlot) -> Vec<TemplateSegment> {
+    let mut segments = Vec::new();
+    let mut literal = String::new();
     let mut remaining = template;
 
     while let Some(open_index) = remaining.find('{') {
-        rendered.push_str(&remaining[..open_index]);
+        literal.push_str(&remaining[..open_index]);
         let after_open = &remaining[open_index + 1..];
-        let value = after_open.find('}').and_then(|close_index| {
-            placeholder_value(slot, &after_open[..close_index])
-                .map(|value| (close_index, without_control_characters(&value)))
-        });
-        match value {
-            Some((close_index, value)) => {
-                rendered.push_str(&value);
+        let Some(close_index) = after_open.find('}') else {
+            literal.push('{');
+            remaining = after_open;
+            continue;
+        };
+        let key = &after_open[..close_index];
+        match resolved_value(slot, key) {
+            Some(value) => {
+                flush_literal(&mut literal, &mut segments);
+                segments.push(TemplateSegment::Resolved {
+                    key: key.to_string(),
+                    value,
+                });
+                remaining = &after_open[close_index + 1..];
+            }
+            None if is_well_formed_key(key) => {
+                flush_literal(&mut literal, &mut segments);
+                segments.push(TemplateSegment::Unknown(format!("{{{key}}}")));
                 remaining = &after_open[close_index + 1..];
             }
             None => {
-                rendered.push('{');
+                literal.push('{');
                 remaining = after_open;
             }
         }
     }
-    rendered.push_str(remaining);
-    rendered
+    literal.push_str(remaining);
+    flush_literal(&mut literal, &mut segments);
+    segments
+}
+
+// `{}` and `{a {b}` are stray braces, not placeholders, so they stay literal text.
+fn is_well_formed_key(key: &str) -> bool {
+    !key.is_empty() && !key.contains('{')
+}
+
+fn flush_literal(literal: &mut String, segments: &mut Vec<TemplateSegment>) {
+    if !literal.is_empty() {
+        segments.push(TemplateSegment::Literal(std::mem::take(literal)));
+    }
 }
 
 fn without_control_characters(value: &str) -> String {
@@ -166,6 +298,54 @@ mod tests {
             text_line(&save, None, DEFAULT_TEXT_TEMPLATE),
             "no active character"
         );
+    }
+
+    #[test]
+    fn catalogue_has_49_unique_keys() {
+        let keys: Vec<&str> = PLACEHOLDER_GROUPS
+            .iter()
+            .flat_map(|group| group.keys.iter().copied())
+            .collect();
+        let unique_keys: std::collections::HashSet<&str> = keys.iter().copied().collect();
+        assert_eq!(keys.len(), 49);
+        assert_eq!(unique_keys.len(), 49);
+    }
+
+    #[test]
+    fn every_catalogue_key_resolves() {
+        let Some(save) = fixture_save() else { return };
+        let slot = save.slot(1).expect("slot 1");
+        for key in PLACEHOLDER_GROUPS.iter().flat_map(|group| group.keys) {
+            assert!(resolved_value(slot, key).is_some(), "{key}");
+        }
+    }
+
+    #[test]
+    fn segments_split_literal_resolved_and_unknown() {
+        let Some(save) = fixture_save() else { return };
+        let slot = save.slot(1).expect("slot 1");
+        assert_eq!(
+            template_segments("Lv {level} {foo} {", slot),
+            vec![
+                TemplateSegment::Literal("Lv ".into()),
+                TemplateSegment::Resolved {
+                    key: "level".into(),
+                    value: "126".into()
+                },
+                TemplateSegment::Literal(" ".into()),
+                TemplateSegment::Unknown("{foo}".into()),
+                TemplateSegment::Literal(" {".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn resolved_value_replaces_control_characters() {
+        let Some(save) = fixture_save() else { return };
+        let mut slot = save.slot(1).expect("slot 1").clone();
+        slot.stats.name = "Ki\nzu".to_string();
+        assert_eq!(resolved_value(&slot, "name").as_deref(), Some("Ki?zu"));
+        assert_eq!(resolved_value(&slot, "foo"), None);
     }
 
     #[test]

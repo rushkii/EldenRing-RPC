@@ -8,7 +8,7 @@ These rules apply to every code change, including changes made by AI.
 2. **Keep handles as short-lived as possible.** The original file is opened, read fully into memory, and closed immediately within one scope. Handles must not be stored in a struct or passed across functions.
 3. **No `fs::copy` from the original file.** The temp copy is made from the `snapshot::read_stable` buffer.
 4. **Parse only from the copy or a buffer.** The parser takes `&[u8]` and knows nothing about paths.
-5. **Allowed write locations** are only `%TEMP%\eldenring-rpc\` and the project's build/test folders. Tests write only under `%TEMP%\eldenring-rpc\tests\` (via `test_scratch::ScratchDir`). The program refuses to start if the temp copy folder would be inside the save folder.
+5. **Allowed write locations** are only `%TEMP%\eldenring-rpc\`, the project's build/test folders, and (GUI only) `%APPDATA%\eldenring-rpc\settings.json`. Tests write only under `%TEMP%\eldenring-rpc\tests\` (via `test_scratch::ScratchDir`). The program refuses to start if the temp copy folder would be inside the save folder. Settings are written atomically (`settings.json.tmp`, then rename) by `gui::settings::save_settings`, which refuses to write when the settings folder resolves inside `%APPDATA%\EldenRing\`.
 6. **No save-editing features** in this project: no checksum rewriting, no "fix", no "restore".
 7. **Manual experiments** on the save (Python scripts, hex dumps) must be read-only: `open(path, 'rb')`, `xxd`, and similar.
 
@@ -30,7 +30,11 @@ These rules apply to every code change, including changes made by AI.
 - Current dependencies and why:
   - `notify`: folder watching.
   - `md-5`: slot and profile checksum verification.
-  - `serde` + `serde_json`: JSON output (`--output json`, `--output pretty-json`).
+  - `serde` + `serde_json`: JSON output (`--output json`, `--output pretty-json`) and the GUI settings file.
+  - GUI only, behind the `gui` feature (the CLI build does not compile them):
+    - `gpui-kit` (pinned `=0.12.0`): GPUI plus `gpui-component` widgets and icon assets; the pin keeps the pre-1.0 GPUI API from shifting under us.
+    - `futures`: the unbounded channel from the watcher thread to the UI, and `StreamExt` to read it.
+    - `chrono`: local wall-clock time for "last change HH:MM:SS" in the status bar.
   - Binary parsing uses no crate (no `binrw`/`byteorder`).
 - Every offset/size is a named constant or has a comment referencing [save-format-spec.md](save-format-spec.md). No unexplained magic numbers.
 - Fields that are not understood yet are kept as raw bytes (`Vec<u8>` / `[u8; N]`), never guessed.

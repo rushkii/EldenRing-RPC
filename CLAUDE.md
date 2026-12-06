@@ -4,13 +4,13 @@ Guidance for Claude when working in this repo. Full details live in `docs/`; thi
 
 ## Project
 
-Rust (crate `safe-watch`, edition 2021, dependencies: `notify 6`, `md-5`, `serde`, `serde_json`). The program watches Elden Ring's `ER0000.sl2` in real time, parses its contents, prints one line per change to stdout (text, JSON, or pretty-printed JSON), and will be used for Discord Rich Presence.
+Rust (crate `safe-watch`, edition 2021, dependencies: `notify 6`, `md-5`, `serde`, `serde_json`; GUI feature adds `gpui-kit =0.12.0`, `futures`, `chrono`). The program watches Elden Ring's `ER0000.sl2` in real time, parses its contents, prints one line per change to stdout (text, JSON, or pretty-printed JSON), and will be used for Discord Rich Presence.
 
-- Code: `src/main.rs` (wiring only), `src/cli.rs` (args), `src/config.rs` (file names + timing constants), `src/save_locator.rs` (finds the save under `%APPDATA%\EldenRing\<steam id>\`), `src/snapshot.rs` (safe read-only file read), `src/watcher.rs` (folder watch, debounce, change detection), `src/temp_copy.rs` (temp copy), `src/app.rs` (per-change pipeline), `src/active_slot.rs` (current slot), `src/output/{text,json}.rs` (formatters), `src/test_scratch.rs` (test-only scratch dirs), `src/save/` (parser: `bnd4`, `summary`, `slot`, `player`, `types`, `reader`, `error`). Module table: `docs/workflow.md`.
+- Code: `src/lib.rs` (library crate `safe_watch`, shared by CLI and GUI), `src/main.rs` (CLI wiring only), `src/cli.rs` (args), `src/config.rs` (file names + timing constants), `src/save_locator.rs` (finds the save under `%APPDATA%\EldenRing\<steam id>\`), `src/snapshot.rs` (safe read-only file read), `src/watcher.rs` (folder watch, debounce, change detection), `src/temp_copy.rs` (temp copy), `src/pipeline.rs` (shared temp copy + parse step), `src/app.rs` (CLI per-change handler), `src/discord/` (Discord client detection), `src/active_slot.rs` (current slot), `src/output/{text,json}.rs` (formatters), `src/test_scratch.rs` (test-only scratch dirs), `src/save/` (parser: `bnd4`, `summary`, `slot`, `player`, `types`, `reader`, `error`). Module table: `docs/workflow.md`.
 - Status and phases: `docs/roadmap.md`.
 - Program flow: `docs/workflow.md`.
 - Parser design: `docs/superpowers/specs/2026-12-05-save-parser-design.md`.
-- GUI design (GPUI, not implemented yet): `docs/gui/`, `docs/ui/`, `docs/pages/`.
+- GUI (GPUI, behind the `gui` feature; Part 1 implemented, Discord is Part 2): code in `src/gui/` + `src/bin/gui.rs`, bundled fonts in `assets/fonts/`; design in `docs/gui/`, `docs/ui/`, `docs/pages/`.
 
 ## Rules that must never be broken
 
@@ -43,6 +43,7 @@ cargo run -- --output json     # NDJSON, one object per change
 cargo run -- --output pretty-json   # same JSON, multi-line, for humans
 cargo run -- --format "{name} Lv {level}"   # custom text template
 cargo run -- --help            # usage on stdout, exit 0
+cargo run --features gui --bin eldenring-rpc-gui   # the GUI
 cargo test
 cargo fmt; cargo clippy
 ```

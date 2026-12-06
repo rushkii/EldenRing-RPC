@@ -16,7 +16,7 @@ The Steam ID is masked everywhere in the UI and never written to logs or stdout 
 
 ## Detection
 
-Runs on start, on "Detect again", and when the current file disappears.
+Runs on start, on "Detect again", when the current file disappears, and every 2 s while in **Not found** (so a save the game creates later is picked up without a click). The watcher only sees writes, so presence is polled every 2 s (`gui::save_presence::PresenceCheck`); the file must be missing on **two checks in a row** before detection re-runs, because the game may replace the save by delete + rename.
 
 1. Expand `%APPDATA%\EldenRing\`. Missing folder → **Not found**.
 2. List its child folders whose name is a 17-digit Steam ID.
@@ -34,7 +34,7 @@ Detection uses only directory listing and `fs::metadata`; it never opens the sav
 | 2 | Several profiles | `warning` / "2 profiles" | read-only path | profile select focused (`ring` halo) |
 | 3 | Not found | (none) | editable, `aria-invalid` (`destructive` border and halo), placeholder "Paste the path to ER0000.sl2" | Browse… becomes the `primary` button; message: "No ER0000.sl2 under %APPDATA%\EldenRing. Choose the file, or start the game once so it creates one." |
 | 4 | Manual | outline badge "Manual" | read-only path | "Use auto-detect" text button |
-| 5 | Unreadable | `destructive` badge "Not a save" | read-only path | parser message under the bar, e.g. "BND4 at offset 0x0: bad magic. Only PC .sl2 saves are supported." |
+| 5 | Unreadable | `destructive` badge "Not a save" | read-only path | parser message under the bar, e.g. "BND4 at offset 0x0: bad magic. Only PC .sl2 saves are supported." Only a **parse** failure on the first read enters this state (`PipelineErrorKind::Parse`); a temp-copy I/O failure only shows in the status bar. The next successful read restores the previous state (Detected, Several profiles, or Manual). |
 
 A file that is momentarily locked by the game is not an error: the bar keeps its state and the status bar shows "Reading… (retry n/8)".
 

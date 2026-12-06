@@ -8,11 +8,11 @@ Shapes what the GUI prints to stdout on each save change, with the same rules as
 Stdout                                              [ Text | JSON | Pretty JSON ]
 One entry is printed per save change. …
 
-┌ Template ─────────────────── [Reset to default] ┐  ┌ Placeholders   57 keys · values from the active slot ┐
+┌ Template ─────────────────── [Reset to default] ┐  ┌ Placeholders   49 keys · values from the active slot ┐
 │ [slot {slot}] {name} | Lv {level} | …           │  │ [Filter, e.g. hp or bless              ]          │
 │ Click a placeholder to append it. …             │  │ IDENTITY                                           │
 └─────────────────────────────────────────────────┘  │ [{slot}|1] [{name}|Tarnished] [{level}|126] …     │
-┌ Preview ─────────── 5 placeholders · 0 unknown ┐  │ PROGRESS                                           │
+┌ Preview ─────────── 6 placeholders · 0 unknown ┐  │ PROGRESS                                           │
 │ [slot 1] Tarnished | Lv 126 | Runes 76851 | …   │  │ …  (scrolls inside the card)                       │
 │ ─────────────────────────────────────────────── │  └────────────────────────────────────────────────────┘
 │ CLI  safe-watch --format "[slot {slot}] …"  [⧉] │
@@ -32,11 +32,11 @@ Clicking a placeholder chip while in a JSON mode switches back to Text and appen
 
 ## Template card
 
-- Single-line mono input, 44 px. Output is one line per change, so newlines are not accepted (pasted newlines become spaces).
+- Single-line mono input, 40 px (`gpui-component` large size). Output is one line per change, so newlines are not accepted (pasted newlines become spaces).
 - Default: `[slot {slot}] {name} | Lv {level} | Runes {runes} | {map} | {playtime}`.
 - **Reset to default** restores it.
 - Helper text: "Click a placeholder to append it. Unknown keys and stray braces are printed as-is."
-- The template is saved to settings on every change (debounced 500 ms).
+- The template and the output mode are saved to settings on every change (debounced 500 ms; the workspace writes only the last edit).
 
 ## Placeholder card
 
@@ -44,7 +44,7 @@ The reference the user asked for: every key, grouped, with its current value.
 
 - Header: "Placeholders" and "N keys · values from the active slot".
 - Filter input: substring match on the key; groups with no match are hidden.
-- Groups, in this order, from the text formatter's own key list (`output::text`, exported as one constant so CLI and GUI cannot drift):
+- Groups, in this order, from the text formatter's own key list (`output::text::PLACEHOLDER_GROUPS`, 49 keys today, so CLI and GUI cannot drift; the header count is computed from it):
 
 | Group | Keys |
 |---|---|
@@ -64,13 +64,13 @@ When new keys are added to the formatter, they appear here with no GUI change. U
 
 ## Preview card
 
-- Renders the template with the active slot, exactly as the formatter would (same function, not a re-implementation).
+- Renders the template with the active slot, exactly as the formatter would: `output::text::template_segments` splits it into literal, resolved, and unknown parts, and `render_template` is built on the same function.
 - Highlighting: literal text in `text`; resolved values in `link` blue on `primary` at 16%; unknown `{keys}` left as typed, in `destructive` text with a wavy underline.
-- Meta in the header: "N placeholders · M unknown". When M > 0, a destructive `Alert` under the preview: "Unknown placeholder {foo}. It prints literally."
+- Meta in the header: "N placeholders · M unknown" (N counts known and unknown). When M > 0, a destructive `Alert` under the preview: "Unknown placeholder {foo}. It prints literally." (several: "Unknown placeholders {foo}, {bar}. They print literally.")
 - Empty template: "(empty line)" in `ring` grey.
-- No active character: shows `no active character`, the line the CLI prints in that case.
+- No active character: shows `no active character`, the line the CLI prints in that case, and no meta.
 - Control characters in values are shown as `?`, as on stdout.
 
 ## CLI line
 
-Under a divider: "CLI" and the equivalent command (`safe-watch --format "<template>"` or `safe-watch --output json`), mono, single line with ellipsis, plus a Copy icon button. Quotes inside the template are escaped for PowerShell.
+Under a divider: "CLI" and the equivalent command (`safe-watch --format '<template>'` or `safe-watch --output json`), mono, single line with ellipsis, plus a Copy icon button. The template and path are PowerShell single-quoted literals: `$` and backticks stay literal, and `'` (plus the typographic single quotes PowerShell also treats as quotes) is doubled. An empty template stays `--format ''`. Known limit: Windows PowerShell 5.1 drops an empty argument and strips `"` inside an argument when calling a native program, so those two cases only round-trip in PowerShell 7.3+. When the GUI watches a file the CLI's own detection would not pick (a **Manual** path, or a profile other than the newest), the quoted save path is appended (`SaveSource::cli_save_path`): shown with the Steam ID masked, copied with the real path.

@@ -1,6 +1,6 @@
 # GUI: Overview
 
-Status: **design only** (2026-12-05). No GUI code exists yet; the CLI (`safe-watch`) is unchanged.
+Status: **Part 1 implemented** (shell, save file bar, Stdout page, Settings page with font choice; `cargo run --features gui --bin eldenring-rpc-gui`). Discord (Part 2) is design only. The CLI (`safe-watch`) builds without any GUI code.
 
 The GUI is a native desktop window for EldenRing-RPC. It reuses the existing watcher and parser, shows the active character, lets the user shape the stdout line, and drives Discord Rich Presence from the save.
 
@@ -18,6 +18,7 @@ Design canvas (interactive mockups of every screen): <https://claude.ai/artifact
 | [../ui/sidebar.md](../ui/sidebar.md) | Page navigation and the active character card |
 | [../pages/stdout-page.md](../pages/stdout-page.md) | Template editor, placeholder reference, live preview |
 | [../pages/discord-page.md](../pages/discord-page.md) | Account detection and Rich Presence editor |
+| [../pages/settings-page.md](../pages/settings-page.md) | App preferences: interface and monospace fonts |
 
 ## Screens
 
@@ -25,6 +26,7 @@ Design canvas (interactive mockups of every screen): <https://claude.ai/artifact
 |---|---|
 | Stdout | Pick the output mode (Text / JSON / Pretty JSON), edit the text template, browse placeholders, see the resolved line and the matching CLI command. |
 | Discord | See the Discord account detected over local IPC, edit the presence (fields modelled on CustomRP), preview it, connect / disconnect / update. |
+| Settings | Choose the interface and monospace fonts (bundled Inter / JetBrains Mono, or any installed font). |
 | States board | Every state of the save file bar and the Discord account card, for implementation reference. |
 
 ## Principles
