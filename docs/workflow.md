@@ -175,7 +175,8 @@ One line per change, no embedded newlines. Shape (abbreviated, real values from 
 
 | Module | Responsibility |
 |---|---|
-| `src/main.rs` | Parses CLI args, resolves the save path, wires modules together |
+| `src/lib.rs` | Library crate `safe_watch`: declares the shared modules below, used by the CLI binary and the GUI |
+| `src/main.rs` | CLI binary: parses CLI args, resolves the save path, wires library modules together |
 | `src/cli.rs` | `parse_args`: `--output`, `--format`, `--help`/`-h`, positional save path; `USAGE` text |
 | `src/config.rs` | Save folder and file names, timing constants, temp dir name |
 | `src/save_locator.rs` | `detect_saves`: every Steam ID folder under `%APPDATA%\EldenRing\` holding an `ER0000.sl2`, newest first; typed `LocateError`. Shared by CLI and GUI |
@@ -184,7 +185,7 @@ One line per change, no embedded newlines. Shape (abbreviated, real values from 
 | `src/temp_copy.rs` | Writes the snapshot buffer to `%TEMP%\eldenring-rpc\ER0000.sl2`; `is_inside` guard against a copy folder inside the save folder |
 | `src/app.rs` | `SaveChangeHandler`: temp copy, parse, active slot, format, emit one stdout entry per change (one line in `text`/`json`, one multi-line object in `pretty-json`); returns `HandleOutcome::StdoutClosed` on `BrokenPipe` |
 | `src/active_slot.rs` | `ActiveSlotTracker`: changed slot, else last detected slot, else most play time |
-| `src/output/mod.rs` | Declares the output formatters |
+| `src/output/mod.rs` | Declares the output formatters and `OutputMode` (`text`, `json`, `pretty-json`) |
 | `src/output/text.rs` | Default template, placeholder rendering, `text_line` |
 | `src/output/json.rs` | `save_changed` and `error` events (`JsonStyle::Compact` NDJSON or `Pretty`), `JSON_SCHEMA_VERSION` |
 | `src/save/mod.rs` | `SaveFile::parse`, `SlotState`, per-slot checksum and summary cross-check |

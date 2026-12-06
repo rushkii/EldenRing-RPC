@@ -1,21 +1,11 @@
-mod active_slot;
-mod app;
-mod cli;
-mod config;
-mod output;
-mod save;
-mod save_locator;
-mod snapshot;
-mod temp_copy;
-#[cfg(test)]
-mod test_scratch;
-mod watcher;
-
 use std::{env, error::Error, io, path::Path, process};
 
-use app::HandleOutcome;
-use cli::CliCommand;
-use output::text::DEFAULT_TEXT_TEMPLATE;
+use safe_watch::{
+    app::{self, HandleOutcome},
+    cli::{self, CliCommand},
+    output::text::DEFAULT_TEXT_TEMPLATE,
+    save_locator, temp_copy, watcher,
+};
 
 const USAGE_ERROR_EXIT_CODE: i32 = 2;
 const SAVE_NOT_FOUND_EXIT_CODE: i32 = 1;

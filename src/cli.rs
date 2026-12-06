@@ -1,11 +1,6 @@
 use std::path::PathBuf;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OutputMode {
-    Text,
-    Json,
-    PrettyJson,
-}
+use crate::output::OutputMode;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CliOptions {

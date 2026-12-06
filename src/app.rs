@@ -6,10 +6,10 @@ use std::{
 
 use crate::{
     active_slot::ActiveSlotTracker,
-    cli::OutputMode,
     output::{
         json::{error_json, save_changed_json, JsonStyle},
         text::text_line,
+        OutputMode,
     },
     save::{SaveFile, SlotState},
     temp_copy::write_temp_copy,
