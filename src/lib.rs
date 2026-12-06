@@ -2,6 +2,8 @@ pub mod active_slot;
 pub mod app;
 pub mod cli;
 pub mod config;
+#[cfg(feature = "gui")]
+pub mod gui;
 pub mod output;
 pub mod pipeline;
 pub mod save;
