@@ -10,7 +10,7 @@ use safe_watch::{
 const USAGE_ERROR_EXIT_CODE: i32 = 2;
 const SAVE_NOT_FOUND_EXIT_CODE: i32 = 1;
 
-fn main() -> Result<(), Box<dyn Error>> {
+fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     let cli_options = match cli::parse_args(env::args()) {
         Ok(CliCommand::Run(cli_options)) => cli_options,
         Ok(CliCommand::Help) => {
@@ -63,5 +63,6 @@ fn main() -> Result<(), Box<dyn Error>> {
             eprintln!("stdout was closed; exiting");
             process::exit(0);
         }
-    })
+    })?;
+    Ok(())
 }

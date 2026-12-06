@@ -2,16 +2,35 @@ use std::{
     error::Error,
     ffi::OsStr,
     path::Path,
-    sync::mpsc::{self, Receiver, RecvTimeoutError},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, Receiver, RecvTimeoutError},
+    },
 };
 
 use notify::{recommended_watcher, Event, EventKind, RecursiveMode, Watcher};
 
-use crate::{config::DEBOUNCE, snapshot};
+use crate::{
+    config::{DEBOUNCE, STOP_POLL_INTERVAL},
+    snapshot,
+};
 
 type WatchEvent = notify::Result<Event>;
 
-pub fn watch_file(target: &Path, mut on_change: impl FnMut(&[u8])) -> Result<(), Box<dyn Error>> {
+pub fn watch_file(
+    target: &Path,
+    on_change: impl FnMut(&[u8]),
+) -> Result<(), Box<dyn Error + Send + Sync>> {
+    watch_file_until(target, &AtomicBool::new(false), on_change)
+}
+
+/// Like `watch_file`, but returns `Ok(())` within `STOP_POLL_INTERVAL` once
+/// `stop_requested` is set, so the GUI can switch to another save.
+pub fn watch_file_until(
+    target: &Path,
+    stop_requested: &AtomicBool,
+    mut on_change: impl FnMut(&[u8]),
+) -> Result<(), Box<dyn Error + Send + Sync>> {
     let target_name = target.file_name().ok_or("path has no file name")?;
     let watch_dir = match target.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent,
@@ -28,7 +47,14 @@ pub fn watch_file(target: &Path, mut on_change: impl FnMut(&[u8])) -> Result<(),
     eprintln!("watching {} (Ctrl+C to stop)", target.display());
 
     loop {
-        let event = event_receiver.recv()?;
+        if stop_requested.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        let event = match event_receiver.recv_timeout(STOP_POLL_INTERVAL) {
+            Ok(event) => event,
+            Err(RecvTimeoutError::Timeout) => continue,
+            Err(RecvTimeoutError::Disconnected) => return Err("file watcher stopped".into()),
+        };
         if !is_save_write(&event, target_name) {
             continue;
         }
@@ -79,4 +105,38 @@ fn emit_if_changed(
     }
     *last_content_hash = Some(content_hash);
     on_change(&file_bytes);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        fs,
+        sync::{atomic::Ordering, mpsc, Arc},
+        thread,
+        time::Duration,
+    };
+
+    use super::*;
+    use crate::test_scratch::ScratchDir;
+
+    #[test]
+    fn stops_when_requested() {
+        let scratch = ScratchDir::new("watcher_stop");
+        let target = scratch.path().join("ER0000.sl2");
+        fs::write(&target, b"save").unwrap();
+        let stop_requested = Arc::new(AtomicBool::new(false));
+        let (finished_sender, finished_receiver) = mpsc::channel();
+
+        let watcher_stop = Arc::clone(&stop_requested);
+        thread::spawn(move || {
+            let result =
+                watch_file_until(&target, &watcher_stop, |_| {}).map_err(|e| e.to_string());
+            let _ = finished_sender.send(result);
+        });
+        thread::sleep(Duration::from_millis(300));
+        stop_requested.store(true, Ordering::Relaxed);
+
+        let result = finished_receiver.recv_timeout(Duration::from_secs(2));
+        assert_eq!(result, Ok(Ok(())));
+    }
 }

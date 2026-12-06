@@ -3,6 +3,7 @@ pub mod app;
 pub mod cli;
 pub mod config;
 pub mod output;
+pub mod pipeline;
 pub mod save;
 pub mod save_locator;
 pub mod snapshot;
