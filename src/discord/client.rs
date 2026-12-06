@@ -122,6 +122,8 @@ struct Worker<C: PipeConnector> {
     latest_activity: Option<Option<Value>>,
     send_due_at: Option<Instant>,
     update_window: UpdateWindow,
+    /// Lets a retry that still finds no pipe stay silent instead of repeating it.
+    last_event_was_disconnected: bool,
 }
 
 impl<C: PipeConnector> Worker<C> {
@@ -137,6 +139,7 @@ impl<C: PipeConnector> Worker<C> {
             latest_activity: None,
             send_due_at: None,
             update_window: UpdateWindow::new(),
+            last_event_was_disconnected: false,
         }
     }
 
@@ -208,10 +211,10 @@ impl<C: PipeConnector> Worker<C> {
             return;
         };
         let Some((pipe_number, pipe)) = self.open_first_pipe() else {
-            self.emit(ClientEvent::Error {
-                code: None,
-                message: "Discord is not running.".into(),
-            });
+            // No pipe means Discord is not running: an offline state, not an error.
+            if !self.last_event_was_disconnected {
+                self.emit(ClientEvent::Disconnected);
+            }
             self.schedule_reconnect(now);
             return;
         };
@@ -297,7 +300,7 @@ impl<C: PipeConnector> Worker<C> {
         self.reconnect_at = Some(now + self.timing.reconnect_interval);
     }
 
-    fn emit_error(&self, error: &IpcError) {
+    fn emit_error(&mut self, error: &IpcError) {
         let code = match error {
             IpcError::Closed { code, .. } | IpcError::Rejected { code, .. } => *code,
             _ => None,
@@ -308,7 +311,8 @@ impl<C: PipeConnector> Worker<C> {
         });
     }
 
-    fn emit(&self, event: ClientEvent) {
+    fn emit(&mut self, event: ClientEvent) {
+        self.last_event_was_disconnected = event == ClientEvent::Disconnected;
         // The receiver is gone only when the GUI no longer listens.
         let _ = self.events.send(event);
     }
@@ -329,8 +333,10 @@ mod tests {
     const OTHER_APPLICATION_ID: &str = "100000000000000003";
     const EVENT_TIMEOUT: Duration = Duration::from_secs(2);
 
+    type PipeQueue = Arc<Mutex<VecDeque<FakePipe>>>;
+
     struct FakeConnector {
-        pipes: Mutex<VecDeque<FakePipe>>,
+        pipes: PipeQueue,
         opened: Arc<AtomicUsize>,
     }
 
@@ -338,11 +344,22 @@ mod tests {
         fn new(pipes: Vec<FakePipe>) -> (FakeConnector, Arc<AtomicUsize>) {
             let opened = Arc::new(AtomicUsize::new(0));
             let connector = FakeConnector {
-                pipes: Mutex::new(pipes.into()),
+                pipes: Arc::new(Mutex::new(pipes.into())),
                 opened: Arc::clone(&opened),
             };
             (connector, opened)
         }
+
+        fn queue(&self) -> PipeQueue {
+            Arc::clone(&self.pipes)
+        }
+    }
+
+    fn add_pipe(queue: &PipeQueue, pipe: FakePipe) {
+        queue
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push_back(pipe);
     }
 
     impl PipeConnector for FakeConnector {
@@ -546,21 +563,37 @@ mod tests {
     }
 
     #[test]
-    fn missing_discord_is_retried_and_disconnect_stops_it() {
-        let (connector, opened) = FakeConnector::new(Vec::new());
+    fn missing_discord_is_offline_once_and_a_later_pipe_connects() {
+        let (connector, _opened) = FakeConnector::new(Vec::new());
+        let queue = connector.queue();
         let (client, events) = DiscordClient::start_with_timing(connector, fast_timing());
 
         client.send(connect(APPLICATION_ID));
-        assert!(matches!(
-            next_event(&events),
-            ClientEvent::Error { code: None, .. }
-        ));
-        assert!(matches!(
-            next_event(&events),
-            ClientEvent::Error { code: None, .. }
-        ));
+        assert_eq!(next_event(&events), ClientEvent::Disconnected);
+        let several_reconnect_intervals = Duration::from_millis(250);
+        assert_eq!(
+            events.recv_timeout(several_reconnect_intervals),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        );
+
+        let (pipe, _writes) = FakePipe::new(&[ready_frame()]);
+        add_pipe(&queue, pipe);
+        expect_connected(&events);
+    }
+
+    #[test]
+    fn disconnect_stops_retrying_while_discord_is_missing() {
+        let (connector, opened) = FakeConnector::new(Vec::new());
+        let queue = connector.queue();
+        let (client, events) = DiscordClient::start_with_timing(connector, fast_timing());
+
+        client.send(connect(APPLICATION_ID));
+        assert_eq!(next_event(&events), ClientEvent::Disconnected);
         client.send(ClientCommand::Disconnect);
-        while next_event(&events) != ClientEvent::Disconnected {}
+        assert_eq!(next_event(&events), ClientEvent::Disconnected);
+
+        let (pipe, _writes) = FakePipe::new(&[ready_frame()]);
+        add_pipe(&queue, pipe);
         let several_reconnect_intervals = Duration::from_millis(250);
         assert_eq!(
             events.recv_timeout(several_reconnect_intervals),
