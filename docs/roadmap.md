@@ -1,6 +1,6 @@
 # Roadmap and Status
 
-Last updated: 2026-12-05
+Last updated: 2026-12-13
 
 ## Done
 
@@ -10,7 +10,7 @@ Last updated: 2026-12-05
 
 ## Save parser
 
-Design: [superpowers/specs/2026-12-05-save-parser-design.md](superpowers/specs/2026-12-05-save-parser-design.md). Status: **Phase 1 done** (branch `feat/save-parser-phase-1`), Phases 2 and 3 not started.
+Design: [superpowers/specs/2026-12-05-save-parser-design.md](superpowers/specs/2026-12-05-save-parser-design.md). Status: **Phase 1 done** (merged into `main`), Phases 2 and 3 not started.
 
 ### Phase 1: header, summary, stats
 - [x] Copy to `%TEMP%\eldenring-rpc\`
@@ -53,5 +53,4 @@ Design: [gui/README.md](gui/README.md). Status: **done** (Part 1: shell, save fi
 
 ## Next (separate projects)
 
-- Discord Rich Presence from parser data (planned as part of the GUI, see above).
 - ID → name tables (items, places, bosses) from game data.
