@@ -76,7 +76,7 @@ Per-profile fields (relative to the profile start):
 | `0x22` | u32 | level | ✅ |
 | `0x26` | u32 | seconds played | ✅ |
 | `0x2A` | u32 | runes memory | 📄 |
-| `0x2E` | u32 | map id | ✅ (plausible values) |
+| `0x2E` | u32 | map id (names: [elden-ring-map-ids.md](elden-ring-map-ids.md)) | ✅ (plausible values) |
 | `0x32` | u32 | place name id | ✅ (plausible values) |
 | `0x36` | `0x124` | face data | 📄 |
 | `0x15A` | `0xE8` | equipment (58 × u32) | 📄 |
@@ -95,7 +95,7 @@ Offsets are relative to the **start of slot data** (after the MD5). Only the hea
 | Offset | Type | Content | Status |
 |---|---|---|---|
 | `0x00` | u32 | slot version (0 = empty) | ✅ |
-| `0x04` | 4 bytes `[DD,CC,BB,AA]` | MapId → `mAA_BB_CC_DD` | ✅ |
+| `0x04` | 4 bytes `[DD,CC,BB,AA]` | MapId → `mAA_BB_CC_DD` (names: [elden-ring-map-ids.md](elden-ring-map-ids.md)) | ✅ |
 | `0x08` | u64 | play time (ms) | ✅ |
 | `0x10` | 16 | unknown | 📄 |
 | `0x20` | variable | **gaitem table** | ✅ |
@@ -215,5 +215,5 @@ Sizes in bytes. "var" means the length must be read from the data.
 
 ## 4. What is **not** in the save
 
-- Item, place, and boss names: the save only stores **IDs**. Showing names requires tables from game data (params/FMG).
+- Item, place, and boss names: the save only stores **IDs**. Showing names requires tables from game data (params/FMG). Map IDs already have a name table: [elden-ring-map-ids.md](elden-ring-map-ids.md).
 - Real-time state between two saves: the file is only written when the game saves or autosaves.

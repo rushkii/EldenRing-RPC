@@ -10,6 +10,7 @@ A Rust program that watches the Elden Ring save (`ER0000.sl2`) in real time, par
 | [workflow.md](workflow.md) | Program flow from file event to output, plus key constants |
 | [rules.md](rules.md) | Mandatory rules: save safety, robustness, code conventions, testing, privacy |
 | [save-format-spec.md](save-format-spec.md) | Binary layout of `.sl2` with the verification status of each field |
+| [elden-ring-map-ids.md](elden-ring-map-ids.md) | Map ID (`mAA_BB_CC_DD`) → place name table |
 | [superpowers/specs/](superpowers/specs/) | Feature design documents |
 | [gui/](gui/README.md) | Desktop GUI (GPUI) design: framework, architecture, design tokens |
 | [ui/](ui/layout.md) | GUI layout regions: [layout](ui/layout.md), [save file bar](ui/save-path-bar.md), [sidebar](ui/sidebar.md) |

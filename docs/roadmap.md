@@ -53,4 +53,4 @@ Design: [gui/README.md](gui/README.md). Status: **done** (Part 1: shell, save fi
 
 ## Next (separate projects)
 
-- ID → name tables (items, places, bosses) from game data.
+- ID → name tables (items, places, bosses) from game data. Map names are listed in [elden-ring-map-ids.md](elden-ring-map-ids.md) (not used by the code yet).
