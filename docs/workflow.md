@@ -142,13 +142,13 @@ Placeholder keys:
 |---|---|
 | Identity | `slot`, `name`, `level`, `version` |
 | Progress | `runes`, `runes_memory`, `map` (e.g. `m60_49_53_00`), `region` (e.g. `Caelid`), `area` (e.g. `West Radahn Arena`), `place` (e.g. `Caelid - West Radahn Arena`), `playtime` (`{h}h {m}m`) |
-
-`region`, `area` and `place` come from [elden-ring-map-ids.md](elden-ring-map-ids.md) (`src/place_names.rs`): `region` is the text before the first ` - `, `area` the text after it up to the first `;` (both are the whole name when it has no ` - `), `place` the full name. With no name, an unnamed open-world tile borrows the name of the larger tile that contains it; otherwise `Realm of Shadow` (DLC map) or `The Lands Between`.
 | Attributes | `vigor`, `mind`, `endurance`, `strength`, `dexterity`, `intelligence`, `faith`, `arcane` |
 | Gauges | `hp`, `hp_max`, `hp_base_max`, `fp`, `fp_max`, `fp_base_max`, `stamina`, `stamina_max`, `stamina_base_max` |
 | Status buildup | `buildup_poison`, `buildup_rot`, `buildup_bleed`, `buildup_death`, `buildup_frost`, `buildup_sleep`, `buildup_madness` |
 | Character | `chr_type`, `body_type`, `archetype`, `voice_type`, `starting_gift` |
 | Misc | `memory_stones`, `extra_talisman_slots`, `summon_spirit_level`, `total_summons`, `coop_successes`, `invasion_successes`, `invaders_killed`, `scadutree_blessing`, `revered_spirit_ash_blessing`, `great_rune_active`, `max_crimson_flasks`, `max_cerulean_flasks` |
+
+`region`, `area` and `place` come from [elden-ring-map-ids.md](elden-ring-map-ids.md) (`src/place_names.rs`): `region` is the text before the first ` - `, `area` the text after it up to the first `;` (both are the text before the first `;` when it has no ` - `), `place` the full name. With no name, an unnamed open-world tile borrows the name of the larger tile that contains it; otherwise `Realm of Shadow` for any `m61` (DLC map) ID or `The Lands Between` for the rest.
 
 #### JSON mode
 
