@@ -3,7 +3,7 @@ use std::fmt;
 use serde::{Serialize, Serializer};
 
 /// Stored as `[DD, CC, BB, AA]`, displayed as `mAA_BB_CC_DD`.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MapId(pub [u8; 4]);
 
 impl Serialize for MapId {

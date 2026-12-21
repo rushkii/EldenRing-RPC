@@ -7,6 +7,7 @@ pub mod discord;
 pub mod gui;
 pub mod output;
 pub mod pipeline;
+pub mod place_names;
 pub mod save;
 pub mod save_locator;
 pub mod snapshot;
