@@ -33,6 +33,7 @@ Output goes to stdout, one line per save change; logs go to stderr. Text mode (d
 ```powershell
 cargo run
 cargo run -- --format "{name} Lv {level} @ {map}"
+cargo run -- --format "{name} in {region} - {area}"
 ```
 
 ```

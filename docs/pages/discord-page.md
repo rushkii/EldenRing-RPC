@@ -126,5 +126,5 @@ Rate limiting: Discord accepts about 5 activity updates per 20 s. The client kee
 
 ## Not on this page (yet)
 
-- Mapping `map` IDs, archetypes, and gifts to readable names (needs the ID → name tables on the roadmap). Until then the raw values are shown.
+- Mapping archetypes and gifts to readable names (needs the ID → name tables on the roadmap). Until then the raw values are shown. Map IDs already have names: `{region}`, `{area}` and `{place}` work in every text field (see [workflow.md](../workflow.md)).
 - Choosing image keys per region or boss.

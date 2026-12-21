@@ -1,6 +1,7 @@
 use super::player::PlayerStats;
 use super::slot::CharacterSlot;
 use super::types::{Attributes, Gauge, MapId, StatusBuildup};
+use crate::place_names::place_name;
 
 const SYNTHETIC_SLOT_VERSION: u32 = 262;
 const LEVEL_ATTRIBUTE_BASE: u32 = 79;
@@ -18,6 +19,7 @@ pub(crate) fn synthetic_slot(name: &str, level: u32, play_time_ms: u64) -> Chara
         slot_index: 0,
         version: SYNTHETIC_SLOT_VERSION,
         map_id: MapId([0; 4]),
+        place: place_name(MapId([0; 4])),
         play_time_ms,
         stats: PlayerStats {
             name: name.to_string(),

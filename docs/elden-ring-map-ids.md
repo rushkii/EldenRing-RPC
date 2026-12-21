@@ -4,7 +4,8 @@ Names for the map IDs the save stores. The save holds a map ID in two places: th
 
 - Legacy dungeons, catacombs, caves and other interiors have their own ID (`m10`–`m45`).
 - The open world is split into grid tiles (`m60_XX_YY_00`, and `m61_…` for the Shadow of the Erdtree map). Tiles with an empty **Description** have no name in this list yet.
-- Not used by the code yet: this is reference data for showing a place name in the output and the Rich Presence (see [roadmap.md](roadmap.md)).
+- The program compiles this file in (`src/place_names.rs`): rows give the `{region}`, `{area}` and `{place}` placeholders and the JSON fields of the same names (see [workflow.md](workflow.md)). Edit a row and rebuild to change a name; rows not shaped `| mNN_NN_NN_NN | text |` are skipped.
+- With no name, an open-world tile borrows the name of the larger tile that contains it (`_01`, then `_02`, at half the grid coordinates each step); otherwise the text is `Realm of Shadow` for `m61` IDs and `The Lands Between` for the rest.
 
 | ID | Description |
 |---|---|

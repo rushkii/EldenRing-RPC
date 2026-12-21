@@ -8,7 +8,7 @@ Shapes what the GUI prints to stdout on each save change, with the same rules as
 Stdout                                              [ Text | JSON | Pretty JSON ]
 One entry is printed per save change. …
 
-┌ Template ─────────────────── [Reset to default] ┐  ┌ Placeholders   49 keys · values from the active slot ┐
+┌ Template ─────────────────── [Reset to default] ┐  ┌ Placeholders   52 keys · values from the active slot ┐
 │ [slot {slot}] {name} | Lv {level} | …           │  │ [Filter, e.g. hp or bless              ]          │
 │ Click a placeholder to append it. …             │  │ IDENTITY                                           │
 └─────────────────────────────────────────────────┘  │ [{slot}|1] [{name}|Tarnished] [{level}|126] …     │
@@ -44,12 +44,12 @@ The reference the user asked for: every key, grouped, with its current value.
 
 - Header: "Placeholders" and "N keys · values from the active slot".
 - Filter input: substring match on the key; groups with no match are hidden.
-- Groups, in this order, from the text formatter's own key list (`output::text::PLACEHOLDER_GROUPS`, 49 keys today, so CLI and GUI cannot drift; the header count is computed from it):
+- Groups, in this order, from the text formatter's own key list (`output::text::PLACEHOLDER_GROUPS`, 52 keys today, so CLI and GUI cannot drift; the header count is computed from it):
 
 | Group | Keys |
 |---|---|
 | Identity | `slot`, `name`, `level`, `version` |
-| Progress | `runes`, `runes_memory`, `map`, `playtime` |
+| Progress | `runes`, `runes_memory`, `map`, `region`, `area`, `place`, `playtime` |
 | Attributes | `vigor`, `mind`, `endurance`, `strength`, `dexterity`, `intelligence`, `faith`, `arcane` |
 | Gauges | `hp`, `hp_max`, `hp_base_max`, `fp`, `fp_max`, `fp_base_max`, `stamina`, `stamina_max`, `stamina_base_max` |
 | Status buildup | `buildup_poison`, `buildup_rot`, `buildup_bleed`, `buildup_death`, `buildup_frost`, `buildup_sleep`, `buildup_madness` |

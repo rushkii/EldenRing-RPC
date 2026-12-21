@@ -2,6 +2,7 @@ use super::error::{ParseError, ParseErrorKind};
 use super::player::{parse_player_stats, PlayerStats};
 use super::reader::SaveReader;
 use super::types::MapId;
+use crate::place_names::{place_name, PlaceName};
 use serde::Serialize;
 
 pub const GAITEM_COUNT_LEGACY: usize = 5118;
@@ -26,6 +27,8 @@ pub struct CharacterSlot {
     pub slot_index: usize,
     pub version: u32,
     pub map_id: MapId,
+    #[serde(flatten)]
+    pub place: PlaceName,
     pub play_time_ms: u64,
     pub stats: PlayerStats,
 }
@@ -69,6 +72,7 @@ pub fn parse_slot(
         slot_index,
         version,
         map_id,
+        place: place_name(map_id),
         play_time_ms,
         stats,
     }))

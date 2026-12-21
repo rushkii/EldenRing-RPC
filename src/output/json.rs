@@ -57,11 +57,26 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
-    use crate::save::{test_fixture::load_fixture, SlotState};
+    use crate::place_names::place_name;
+    use crate::save::{
+        test_fixture::load_fixture, test_slot::synthetic_slot, types::MapId, SlotState,
+    };
 
     fn fixture_save() -> Option<SaveFile> {
         let fixture_bytes = load_fixture()?;
         Some(SaveFile::parse(&fixture_bytes).expect("fixture parses"))
+    }
+
+    #[test]
+    fn parsed_slot_has_place_fields() {
+        let mut slot = synthetic_slot("Kiizuha", 126, 0);
+        slot.map_id = MapId([0, 38, 51, 60]);
+        slot.place = place_name(slot.map_id);
+        let value = serde_json::to_value(&slot).expect("slot serializes");
+        assert_eq!(value["map_id"], "m60_51_38_00");
+        assert_eq!(value["region"], "Caelid");
+        assert_eq!(value["area"], "West Radahn Arena");
+        assert_eq!(value["place"], "Caelid - West Radahn Arena");
     }
 
     #[test]

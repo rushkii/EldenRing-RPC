@@ -1,6 +1,6 @@
 # Roadmap and Status
 
-Last updated: 2026-12-13
+Last updated: 2026-12-21
 
 ## Done
 
@@ -49,8 +49,9 @@ Design: [gui/README.md](gui/README.md). Status: **done** (Part 1: shell, save fi
 - [x] Connect while Elden Ring runs (process-list check every 5 s, no hook or memory reads); the client retries without waiting for the pipe listing and notices Discord quitting through the pipe itself
 - [x] Close to system tray (Settings checkbox, on by default; tray icon with Open / Quit)
 - [x] Discord IPC client + Discord page (IPC client, connection states, rate limit, and the full page: Application, Text, Timestamp, Large/Small image, Buttons, Account, Preview, actions); live-checked against the Discord client
+- [x] Place names from the map list ([elden-ring-map-ids.md](elden-ring-map-ids.md)): `{region}`, `{area}`, `{place}` placeholders and JSON fields
 - [ ] Discord avatar image (needs an HTTP client; the Account card shows the initial letter)
 
 ## Next (separate projects)
 
-- ID → name tables (items, places, bosses) from game data. Map names are listed in [elden-ring-map-ids.md](elden-ring-map-ids.md) (not used by the code yet).
+- ID → name tables (items, bosses) from game data. Map IDs already have names from [elden-ring-map-ids.md](elden-ring-map-ids.md).

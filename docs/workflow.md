@@ -141,7 +141,9 @@ Placeholder keys:
 | Group | Keys |
 |---|---|
 | Identity | `slot`, `name`, `level`, `version` |
-| Progress | `runes`, `runes_memory`, `map` (e.g. `m60_49_53_00`), `playtime` (`{h}h {m}m`) |
+| Progress | `runes`, `runes_memory`, `map` (e.g. `m60_49_53_00`), `region` (e.g. `Caelid`), `area` (e.g. `West Radahn Arena`), `place` (e.g. `Caelid - West Radahn Arena`), `playtime` (`{h}h {m}m`) |
+
+`region`, `area` and `place` come from [elden-ring-map-ids.md](elden-ring-map-ids.md) (`src/place_names.rs`): `region` is the text before the first ` - `, `area` the text after it up to the first `;` (both are the whole name when it has no ` - `), `place` the full name. With no name, an unnamed open-world tile borrows the name of the larger tile that contains it; otherwise `Realm of Shadow` (DLC map) or `The Lands Between`.
 | Attributes | `vigor`, `mind`, `endurance`, `strength`, `dexterity`, `intelligence`, `faith`, `arcane` |
 | Gauges | `hp`, `hp_max`, `hp_base_max`, `fp`, `fp_max`, `fp_base_max`, `stamina`, `stamina_max`, `stamina_base_max` |
 | Status buildup | `buildup_poison`, `buildup_rot`, `buildup_bleed`, `buildup_death`, `buildup_frost`, `buildup_sleep`, `buildup_madness` |
@@ -153,7 +155,7 @@ Placeholder keys:
 One line per change, no embedded newlines. Shape (abbreviated, real values from the test fixture):
 
 ```json
-{"schema_version":1,"event":"save_changed","active_slot":1,"save":{"summary":{"active_slots":[true,true,false,false,false,false,false,false,false,false],"entries":[{"slot_index":0,"name":"Kiizuha","level":32,...},{"slot_index":1,"name":"Kiizuha","level":126,...}]},"slots":[{"state":"parsed","slot_index":0,...},{"state":"parsed","slot_index":1,"version":262,"map_id":"m60_49_53_00","play_time_ms":...,"stats":{"name":"Kiizuha","level":126,"runes":76851,"attributes":{"vigor":50,...},...}},{"state":"empty"},...]}}
+{"schema_version":1,"event":"save_changed","active_slot":1,"save":{"summary":{"active_slots":[true,true,false,false,false,false,false,false,false,false],"entries":[{"slot_index":0,"name":"Kiizuha","level":32,...},{"slot_index":1,"name":"Kiizuha","level":126,...}]},"slots":[{"state":"parsed","slot_index":0,...},{"state":"parsed","slot_index":1,"version":262,"map_id":"m60_49_53_00","place":"Mountaintops of the Giants - West Zamor Ruins, Grand Lift of Rold","region":"Mountaintops of the Giants","area":"West Zamor Ruins, Grand Lift of Rold","play_time_ms":...,"stats":{"name":"Kiizuha","level":126,"runes":76851,"attributes":{"vigor":50,...},...}},{"state":"empty"},...]}}
 ```
 
 - `schema_version`: bumped on incompatible shape changes (currently 1).
@@ -161,7 +163,7 @@ One line per change, no embedded newlines. Shape (abbreviated, real values from 
 - `active_slot`: slot index, or `null` when no slot is parsed.
 - `save.summary`: `active_slots` (10 booleans) and `entries` (one per active slot).
 - `save.slots`: always 10 entries; each has `state`:
-  - `parsed`: slot fields (`slot_index`, `version`, `map_id`, `play_time_ms`, `stats`).
+  - `parsed`: slot fields (`slot_index`, `version`, `map_id`, `place`, `region`, `area`, `play_time_ms`, `stats`).
   - `empty`: nothing else.
   - `corrupt`: MD5 mismatch, nothing else.
   - `failed`: `block`, `offset`, `message`.
@@ -185,6 +187,7 @@ One line per change, no embedded newlines. Shape (abbreviated, real values from 
 | `src/temp_copy.rs` | Writes the snapshot buffer to `%TEMP%\eldenring-rpc\ER0000.sl2`; `check_watchable` / `is_inside` guard against a copy folder inside the save folder (shared by CLI and GUI) |
 | `src/pipeline.rs` | `SaveProcessor::process`: temp copy, re-read, parse, active slot → `ProcessedSave` or `PipelineError` (kind `TempCopy` or `Parse`); shared by CLI and GUI |
 | `src/app.rs` | `format_entry` / `error_entry` / `emit_line`; `SaveChangeHandler`: temp copy, parse, active slot, format, emit one stdout entry per change (one line in `text`/`json`, one multi-line object in `pretty-json`); returns `HandleOutcome::StdoutClosed` on `BrokenPipe` |
+| `src/place_names.rs` | `place_name(MapId) -> PlaceName { place, region, area }` from `docs/elden-ring-map-ids.md` (compiled in, parsed once); larger-tile and `Realm of Shadow` / `The Lands Between` fallbacks |
 | `src/active_slot.rs` | `ActiveSlotTracker`: changed slot, else last detected slot, else most play time |
 | `src/output/mod.rs` | Declares the output formatters and `OutputMode` (`text`, `json`, `pretty-json`) |
 | `src/output/text.rs` | Default template, `PLACEHOLDER_GROUPS` catalogue, `template_segments` (literal / resolved / unknown), `render_template`, `text_line` |

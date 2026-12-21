@@ -28,7 +28,15 @@ pub const PLACEHOLDER_GROUPS: [PlaceholderGroup; 7] = [
     },
     PlaceholderGroup {
         name: "Progress",
-        keys: &["runes", "runes_memory", "map", "playtime"],
+        keys: &[
+            "runes",
+            "runes_memory",
+            "map",
+            "region",
+            "area",
+            "place",
+            "playtime",
+        ],
     },
     PlaceholderGroup {
         name: "Attributes",
@@ -209,6 +217,9 @@ fn placeholder_value(slot: &CharacterSlot, key: &str) -> Option<String> {
         "runes" => stats.runes.to_string(),
         "runes_memory" => stats.runes_memory.to_string(),
         "map" => slot.map_id.to_string(),
+        "region" => slot.place.region.to_string(),
+        "area" => slot.place.area.to_string(),
+        "place" => slot.place.place.to_string(),
         "playtime" => format_playtime(slot.play_time_ms),
         "version" => slot.version.to_string(),
         "vigor" => attributes.vigor.to_string(),
@@ -260,7 +271,10 @@ fn placeholder_value(slot: &CharacterSlot, key: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::place_names::place_name;
     use crate::save::test_fixture::load_fixture;
+    use crate::save::test_slot::synthetic_slot;
+    use crate::save::types::MapId;
 
     fn fixture_save() -> Option<SaveFile> {
         let fixture_bytes = load_fixture()?;
@@ -273,6 +287,16 @@ mod tests {
         assert_eq!(
             text_line(&save, Some(1), DEFAULT_TEXT_TEMPLATE),
             "[slot 1] Kiizuha | Lv 126 | Runes 76851 | m60_49_53_00 | 63h 48m"
+        );
+    }
+
+    #[test]
+    fn place_placeholders_resolve() {
+        let mut slot = synthetic_slot("Kiizuha", 126, 0);
+        slot.place = place_name(MapId([0, 38, 51, 60]));
+        assert_eq!(
+            render_template("{region} | {area} | {place}", &slot),
+            "Caelid | West Radahn Arena | Caelid - West Radahn Arena"
         );
     }
 
@@ -301,14 +325,14 @@ mod tests {
     }
 
     #[test]
-    fn catalogue_has_49_unique_keys() {
+    fn catalogue_has_52_unique_keys() {
         let keys: Vec<&str> = PLACEHOLDER_GROUPS
             .iter()
             .flat_map(|group| group.keys.iter().copied())
             .collect();
         let unique_keys: std::collections::HashSet<&str> = keys.iter().copied().collect();
-        assert_eq!(keys.len(), 49);
-        assert_eq!(unique_keys.len(), 49);
+        assert_eq!(keys.len(), 52);
+        assert_eq!(unique_keys.len(), 52);
     }
 
     #[test]

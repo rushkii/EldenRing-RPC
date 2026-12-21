@@ -147,7 +147,7 @@ mod tests {
 
     #[test]
     fn key_count_comes_from_the_formatter() {
-        assert_eq!(placeholder_key_count(), 49);
+        assert_eq!(placeholder_key_count(), 52);
     }
 
     #[test]
